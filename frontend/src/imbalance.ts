@@ -58,7 +58,7 @@ const rules = { SQUAT: { start: .2 }, DEADLIFT: { start: .15 }, BENCH_PRESS: { s
 const squatProblems: [string, Problem][] = [
   ['모두 보이는 장면', { reason: '관절이 잘 보이지 않는 장면이 많아요.', fix: '밝은 곳에서 어깨부터 발목까지 모두 나오게 찍어 주세요.' }],
   ['두 명 이상', { reason: '화면에 여러 사람이 잡혔어요.', fix: '운동하는 사람만 나오도록 자리를 옮겨 찍어 주세요.' }],
-  ['완료된 스쿼트', { reason: '끝까지 마친 반복이 {n}회예요.', fix: '선 자세로 시작하고 끝내면서 한 영상에서 3회 이상 반복해 주세요.' }],
+  ['완료된 스쿼트', { reason: '끝까지 마친 반복이 {n}회예요.', fix: '선 자세로 시작하고 끝내면서 끝까지 1회 이상 반복해 주세요.' }],
   ['바로 선 자세', { reason: '첫 동작 전에 기준 자세가 없어요.', fix: '바로 선 자세로 1~2초 있다가 시작해 주세요.' }],
   ['옆모습', { reason: '옆에서 찍은 영상이에요.', fix: '카메라를 몸 뒤쪽 가운데에 두고 다시 찍어 주세요.' }],
 ]
@@ -69,7 +69,7 @@ function measureSquat(frames: Frame[], video: { width: number; height: number; m
       const known = squatProblems.find(([key]) => text.includes(key))?.[1]
       return known ? { ...known, reason: known.reason.replace('{n}', /(\d+)회입니다/.exec(text)?.[1] ?? '0') } : { reason: text, fix: '영상을 다시 찍어 주세요.' }
     })
-    return { ok: false, problems: problems.length ? problems : [{ reason: '영상이 너무 짧아요.', fix: '3회 이상 반복한 영상을 올려 주세요.' }] }
+    return { ok: false, problems: problems.length ? problems : [{ reason: '영상이 너무 짧아요.', fix: '끝까지 1회 이상 반복한 영상을 올려 주세요.' }] }
   }
   const reps = result.reps.slice(0, 30).map(({ timeMs, adjusted }): Rep => ({ BOTTOM: { timeMs, values: Object.fromEntries(exercisePlan.SQUAT.metrics.map(m => [m, round(Math.max(-metricRange[m], Math.min(metricRange[m], adjusted[m]!)), 2)])) } }))
   return { ok: true, reps, warnings: result.warnings.length ? ['카메라나 몸이 10° 넘게 기울어 있어서 결과가 덜 정확할 수 있어요.'] : [] }
@@ -146,7 +146,7 @@ export function analyzeExercise(exercise: Exercise, frames: Frame[], { width, he
     }
   })
   if (exercise === 'DEADLIFT' && start >= 0 && returned) spans.push({ start, end: signal.length - 1 })
-  if (spans.length < 3) return { ok: false, problems: [{ reason: `끝까지 마친 반복이 ${spans.length}회예요.`, fix: '한 영상에서 3회 이상 끝까지 반복해 주세요.' }] }
+  if (spans.length < 1) return { ok: false, problems: [{ reason: `끝까지 마친 반복이 ${spans.length}회예요.`, fix: '한 영상에서 1회 이상 끝까지 반복해 주세요.' }] }
 
   const extreme = (from: number, to: number, sign: 1 | -1) => { let best = from; for (let i = from; i <= to; i++) if (sign * signal[i] > sign * signal[best]) best = i; return best }
   function around(index: number, from: number, to: number) {

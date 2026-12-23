@@ -94,7 +94,7 @@ export function findReps(times, heights, { down = 0.2, up = 0.1 } = {}) {
  * @param frames [{ timeMs, landmarks, people }] 사람이 없으면 landmarks는 null
  * @returns {{ ok, problems, warnings, cameraRoll, baseline, reps }}
  */
-export function analyzeSquat(frames, { width, height, mirrored = false, minReps = 3 }) {
+export function analyzeSquat(frames, { width, height, mirrored = false, minReps = 1 }) {
   const problems = [], warnings = [];
   const good = frames.filter((f) => f.landmarks && NEEDED.every((i) => (f.landmarks[i].visibility ?? 1) >= 0.5));
   const visible = frames.length ? good.length / frames.length : 0;

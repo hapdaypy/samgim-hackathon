@@ -67,7 +67,8 @@ test('세 종목 모두 명세의 항목·시점 조합과 순서를 지킨다',
 })
 test('분석할 수 없는 영상은 이유를 돌려준다', () => {
   const reason = r => { assert.equal(r.ok, false); return r.problems[0].reason }
-  assert.match(reason(run('SQUAT', 2)), /2회/)
+  assert.ok(run('SQUAT', 1).ok)
+  for (const exercise of Object.keys(exercisePlan)) assert.match(reason(run(exercise, 0)), /0회/, exercise)
   const f = video('SQUAT', 3), size = { width: W, height: H, mirrored: false }
   assert.match(reason(analyzeExercise('SQUAT', f.slice(22), size)), /기준 자세/)
   assert.match(reason(analyzeExercise('SQUAT', f.map((x, i) => i % 3 ? x : { ...x, landmarks: null }), size)), /관절/)

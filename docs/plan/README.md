@@ -17,6 +17,7 @@
 | B | [영상 피드백 채팅](03-feedback-chat.md) | [03](../api/03-feedback-chat.md) | 완료 |
 | C | [통화 요청·요청함·WebSocket](04-call-request.md) | [04](../api/04-call-request.md) | 완료 |
 | D | [영상통화](05-call.md) | [05](../api/05-call.md) | 완료 |
+| F | [프론트 연결](07-frontend-connect.md) | 전체 | 완료(측정 기준값 확인은 영상 필요) |
 
 ### 병렬 진행
 

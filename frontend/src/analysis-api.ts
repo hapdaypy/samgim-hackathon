@@ -1,36 +1,16 @@
 import { evaluate, exerciseNames, summarize } from './imbalance'
 import type { Analysis, AnalysisRequest, AnalysisSummary, Exercise, Metric, Phase } from './imbalance'
 
-// 서버 주소를 VITE_API_BASE_URL(예: http://localhost:8080/api/v1)로 주면 실제 API를 부르고,
-// 없으면 브라우저 안에서 같은 규칙으로 판정한 체험용 결과를 돌려준다.
-const baseUrl: string | undefined = import.meta.env.VITE_API_BASE_URL
-export const isDemo = !baseUrl
-let accessToken = ''
-/** POST /auth/login 응답의 accessToken을 넘긴다. */
-export const setAccessToken = (token: string) => { accessToken = token }
+import { ApiError, errorOf, isDemo, request as send } from './server/api'
 
-export class ApiError extends Error {
-  readonly code: string
-  constructor(code: string, message: string) { super(message); this.code = code }
-}
-const messages: Record<string, string> = {
-  UNAUTHORIZED: '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.',
+// 서버 모드는 실제 API를 부르고, 체험 모드는 브라우저 안에서 같은 규칙으로 판정한 결과를 돌려준다.
+export { ApiError, isDemo }
+const messages = {
   FORBIDDEN: '측정은 회원 계정으로만 할 수 있어요.',
   NOT_FOUND: '측정 결과를 찾을 수 없어요.',
   INVALID_INPUT: '측정값을 저장하지 못했어요. 영상을 다시 준비해 주세요.',
 }
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let response: Response
-  try {
-    response = await fetch(`${baseUrl}${path}`, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) } })
-  } catch (error) {
-    if (init.signal?.aborted) throw error
-    throw new ApiError('NETWORK', '서버에 연결하지 못했어요. 인터넷을 확인하고 다시 시도해 주세요.')
-  }
-  if (response.ok) return response.json()
-  const code = await response.json().then(body => String(body.code), () => 'INTERNAL_ERROR')
-  throw new ApiError(code, messages[code] ?? '서버에서 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
-}
+const call = <T>(path: string, init: RequestInit = {}) => send<T>(path, { ...init, messages })
 
 export async function createAnalysis(request: AnalysisRequest, signal?: AbortSignal): Promise<Analysis> {
   if (!isDemo) return call('/analyses', { method: 'POST', body: JSON.stringify(request), signal })
@@ -59,7 +39,7 @@ export async function listAnalyses(range?: { from: string; to: string }): Promis
 export async function getAnalysis(id: number): Promise<Analysis> {
   const sample = [...demoStore, ...samples].find(a => a.id === id)
   if (sample) return sample
-  if (isDemo) throw new ApiError('NOT_FOUND', messages.NOT_FOUND)
+  if (isDemo) throw errorOf('NOT_FOUND', 404, messages)
   return call(`/analyses/${id}`)
 }
 
