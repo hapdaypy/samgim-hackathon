@@ -354,7 +354,7 @@ LLM이 실패해도 에러가 아니라 `TEMPLATE` 피드백으로 201을 돌려
 
 ## LLM 피드백
 
-지금 구현된 내용이다. 답변 내용과 LLM에 보내는 값을 늘리는 다음 명세는 [10번](10-ai-feedback.md)에 있다.
+지금 구현된 내용이다. 다음 명세는 [10번](10-ai-feedback.md)에 있고, 10번을 구현하면 측정 수치는 LLM에 보내지 않는다.
 
 - **보내는 것:** 종목, 전체 횟수, `BALANCED`가 아닌 항목의 이름·시점·값·단위·방향·횟수·판정. 사용자 정보는 보내지 않는다.
 - **받는 것:** `summary` 1문장(200자 이하), `tips` 1~3개(각 200자 이하)의 JSON. 형식이 다르면 실패로 본다.
@@ -429,7 +429,7 @@ LLM이 실패해도 에러가 아니라 `TEMPLATE` 피드백으로 201을 돌려
 - [ ] 업로드 영상은 분석 전에 첫 장면의 어깨에 '왼쪽'·'오른쪽'을 표시해 맞는지 확인받고, '반대예요'면 `mirrored: true`로 넘긴다(촬영 방향 참고). 웹캠 촬영은 묻지 않고 `false`.
 
 ### 2. 측정: 계산 부분 교체 (`pose-analysis.ts`)
-- [ ] `measurePose`·`measureImbalance`(5개 부위 굽힘 각도의 전체 평균) 대신 `prototype/measure.js`의 `analyzeSquat` → `toRequest`를 쓴다. 이유: 시험 영상에서 기존 방식은 대칭인 사람도 평균 4~5° 차이가 나고, 모은 손 때문에 팔꿈치 15°를 문제로 잡았다. 판정 기준도 없다.
+- [x] `measurePose`·`measureImbalance`(5개 부위 굽힘 각도의 전체 평균) 대신 `prototype/measure.js`의 `analyzeSquat` → `toRequest`를 쓴다. 이유: 시험 영상에서 기존 방식은 대칭인 사람도 평균 4~5° 차이가 나고, 모은 손 때문에 팔꿈치 15°를 문제로 잡았다. 판정 기준도 없다.
 - [ ] 호출 방법: `analyzeSquat(frames, { width, height, mirrored })`. `mirrored`는 위 '촬영 방향에 대해'의 좌우 반전 설명대로 정한다. `width`·`height`는 영상의 픽셀 크기다. `frames`는 **샘플링한 모든 프레임**의 `{ timeMs, landmarks, people }`이다. `landmarks`는 MediaPipe 화면 좌표 33개(`result.landmarks[0]`), 사람이 없으면 `null`, `people`은 인식된 사람 수다. 지금 `track()`은 인식에 성공한 프레임만 모으므로, 실패한 프레임도 `landmarks: null`로 넣어야 인식률을 계산할 수 있다.
 - [ ] `toRequest(result.reps)`가 `exercise`, `analyzerVersion`, `measurements`를 채운 요청 본문을 돌려준다. 통증을 골랐으면 `pain`을 붙여 보낸다.
 - [ ] 실패하면(`ok: false`) `problems` 문장을 기존 `PoseError` 안내 자리에 보여주고 API를 부르지 않는다. `warnings`는 결과와 함께 보여준다. 여러 사람과 옆모습도 `problems`로 나온다(분석 불가 조건 참고).

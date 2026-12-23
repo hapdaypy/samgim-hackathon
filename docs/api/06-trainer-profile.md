@@ -110,8 +110,8 @@
 |---|---|---|
 | photo_key | varchar(255) NULL | `MEDIA_DIR` 안의 위치이자 공개 주소의 무작위 키 |
 | certification | varchar(60) NULL | |
-| call_price | int NULL | 표시용 |
-| feedback_price | int NULL | 표시용 |
+| call_price | int NULL | 원 = 크레딧. `0` 무료, `null` 미정 |
+| feedback_price | int NULL | 위와 같음 |
 | feedback_answer_limit | int NOT NULL, 기본 3 | |
 
 ## 구현 메모 (Spring Boot)
