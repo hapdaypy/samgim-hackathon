@@ -30,10 +30,10 @@ const nav = [{ id: 'home', label: '홈', icon: 'home' }, { id: 'analysis', label
 // 모은 크레딧은 서버 API가 아직 없어서 체험 모드에만 있어요.
 const trainerNav = [{ id: 'studio', label: '요청함', icon: 'inbox' }, { id: 'replies', label: '채팅', icon: 'chat' }, { id: 'calls', label: '영상통화', icon: 'video' }, ...(isDemo ? [{ id: 'earnings', label: '크레딧', icon: 'coin' }] as const : []), { id: 'settings', label: '프로필', icon: 'user' }] as const
 const waitingNav = [{ id: 'studio', label: '승인 상태', icon: 'clock' }, { id: 'settings', label: '프로필', icon: 'user' }] as const
-type Page = AdminPage | typeof nav[number]['id'] | typeof trainerNav[number]['id'] | 'result' | 'trainer' | 'matching' | 'call' | 'summary' | 'studio' | 'auth'
+type Page = AdminPage | 'admin' | typeof nav[number]['id'] | typeof trainerNav[number]['id'] | 'result' | 'trainer' | 'matching' | 'call' | 'summary' | 'studio' | 'auth'
 type Go = (page: Page) => void
 // 관리자 화면은 서버 API가 아직 없어서 체험 모드에서만 열려요.
-const pageIds: string[] = [...(isDemo ? adminNav.map(x => x.id) : []), ...nav.map(x => x.id), ...trainerNav.map(x => x.id), 'result', 'trainer', 'matching', 'call', 'summary', 'studio', 'auth']
+const pageIds: string[] = [...(isDemo ? ['admin', ...adminNav.map(x => x.id)] : []), ...nav.map(x => x.id), ...trainerNav.map(x => x.id), 'result', 'trainer', 'matching', 'call', 'summary', 'studio', 'auth']
 const currentPage = () => { const hash = window.location.hash.slice(1); return (pageIds.includes(hash) ? hash : 'home') as Page }
 const exercises = Object.keys(exerciseNames) as Exercise[]
 const sports = exercises.map(e => exerciseNames[e])
@@ -878,23 +878,30 @@ function KakaoDialog({who,close,done}: {who:string;close:()=>void;done:()=>void}
       <p className="mt-3 text-[13px] text-muted">체험용 화면이라 실제 카카오 계정에는 연결되지 않아요.</p></div>
   </dialog>
 }
+// 관리자 로그인. 어디에도 링크가 없고 #admin 주소로만 들어와요. 주소를 숨기는 것은 보안이 아니라서, 서버를 연결하면 권한은 서버가 확인해야 해요.
+function AdminLogin({signIn}: {signIn:(values:SignInValues)=>Promise<void>}) {
+  const {pending,error,run}=useAction()
+  const enter=()=>void run(()=>signIn({name:'관리자',role:'관리자'}))
+  return <div className={`${section} mx-auto max-w-md p-6 sm:p-10`}><h1 className="text-[32px] font-extrabold tracking-[-.04em]">관리자 로그인</h1><p className="mt-2 text-[15px] text-muted">체험용 화면이라 입력한 내용은 저장되지 않아요.</p>
+    <form className="mt-6 grid gap-4" onSubmit={e=>{e.preventDefault();enter()}}><label className="block text-sm font-bold">이메일<input required type="email" className={`${field} mt-1.5`} placeholder="name@example.com"/></label><label className="block text-sm font-bold">비밀번호<input required minLength={4} type="password" className={`${field} mt-1.5`} placeholder="4자 이상, 실제 비밀번호는 쓰지 마세요"/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}<div className="grid gap-1"><Button type="submit" disabled={pending}>체험 로그인</Button>{allowSkip&&<Button kind="secondary" disabled={pending} onClick={enter}>로그인 없이 임시로 넘어가기</Button>}</div></form></div>
+}
 function Auth({signIn,user,notice,signOut}: {signIn:(values:SignInValues)=>Promise<void>;user?:Member;notice:string;signOut:()=>void}) {
   const [password,setPassword]=useState('')
   const {pending,error,run}=useAction()
   const [signup,setSignup]=useState(false),[role,setRole]=useState<Member['role']>('일반 회원'),[name,setName]=useState(''),[email,setEmail]=useState(''),[coach,setCoach]=useState(0)
   const [kakao,setKakao]=useState(false),[agreed,setAgreed]=useState(false)
-  const trainer=role==='트레이너', manager=role==='관리자'
+  const trainer=role==='트레이너'
   const joining=signup&&trainer
   // 회원가입한 트레이너는 새 계정이 되어 승인을 기다려요.
-  const demoSignIn=()=>void run(()=>signIn(manager?{name:'관리자',role}:trainer&&!signup?{name:coaches[coach].name,role,coach}:{name:name.trim()||email.split('@')[0],role,email}))
+  const demoSignIn=()=>void run(()=>signIn(trainer&&!signup?{name:coaches[coach].name,role,coach}:{name:name.trim()||email.split('@')[0],role,email}))
   return <div className={`${section} mx-auto grid max-w-4xl overflow-hidden md:grid-cols-2`}>
     <div className="relative hidden min-h-[560px] items-end overflow-hidden bg-[#dde5f7] md:flex"><div className="-mx-[9%] w-[118%] shrink-0 pb-16"><SquatFigure depth={1}/></div></div>
     <div className="flex flex-col justify-center p-6 sm:p-10"><h1 className="text-[32px] font-extrabold tracking-[-.04em]">{signup?'회원가입':'로그인'}</h1>{isDemo&&<p className="mt-2 text-[15px] text-muted">체험용 화면이라 입력한 내용은 저장되지 않아요.</p>}{notice&&<p role="alert" className="mt-3 rounded-xl bg-[#fff3dc] p-3.5 text-[15px] text-[#704600]">{notice}</p>}{!isDemo&&user&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[15px] text-muted">{user.name}님으로 로그인했어요.</p><Button kind="ghost" onClick={signOut}>로그아웃</Button></div>}
       {!isDemo?<form className="mt-6 grid gap-4" onSubmit={e=>{e.preventDefault();void run(()=>signIn({name:'',role:'일반 회원',email,password}))}}><label className="block text-sm font-bold">이메일<input required type="email" autoComplete="username" className={`${field} mt-1.5`} placeholder="name@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-bold">비밀번호<input required type="password" autoComplete="current-password" className={`${field} mt-1.5`} value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}<Consent agreed={agreed} change={setAgreed}/><div className="grid"><Button type="submit" disabled={pending||!agreed}>{pending?'로그인 중':'로그인'}</Button></div></form>:<>
-      <div role="group" aria-label="회원 유형" className="my-6 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-[#eceff5] p-1">{(signup?['일반 회원','트레이너'] as const:['일반 회원','트레이너','관리자'] as const).map(r=><button key={r} type="button" aria-pressed={r===role} onClick={()=>setRole(r)} className={`min-h-11 rounded-[9px] text-[15px] font-bold ${r===role?'bg-white text-ink shadow-sm':'text-muted hover:text-ink'}`}>{r}</button>)}</div>
-      <form className="grid gap-4" onSubmit={e=>{e.preventDefault();demoSignIn()}}>{trainer&&!signup&&<label className="block text-sm font-bold">체험할 코치<select className={`${field} mt-1.5`} value={coach} onChange={e=>setCoach(+e.target.value)}>{allCoaches().map(c=><option key={c.id} value={c.id}>{c.name} 코치 ({c.approval&&c.approval.status!=='APPROVED'?(c.approval.status==='PENDING'?'승인 대기':'반려됨'):sportText(c.specialties)})</option>)}</select></label>}{signup&&<label className="block text-sm font-bold">이름<input required className={`${field} mt-1.5`} value={name} onChange={e=>setName(e.target.value)} placeholder="표시할 이름"/></label>}<label className="block text-sm font-bold">이메일<input required type="email" className={`${field} mt-1.5`} placeholder="name@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-bold">비밀번호<input required minLength={4} type="password" className={`${field} mt-1.5`} placeholder="4자 이상, 실제 비밀번호는 쓰지 마세요"/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}{!manager&&<Consent agreed={agreed} change={setAgreed}/>}<div className="grid gap-1"><Button type="submit" disabled={!manager&&!agreed}>{signup?'체험 계정 만들기':'체험 로그인'}</Button>{allowSkip&&((trainer&&!signup)||manager)&&<Button kind="secondary" onClick={demoSignIn}>로그인 없이 임시로 넘어가기</Button>}{!manager&&<Button kind="ghost" onClick={()=>setSignup(!signup)}>{signup?'이미 계정이 있어요':'처음이라면 회원가입'}</Button>}</div></form>
-      {!manager&&<><div className="mt-4 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">또는</div>
-      <button type="button" aria-haspopup="dialog" disabled={!agreed} onClick={()=>setKakao(true)} className={`${kakaoButton} mt-4 disabled:cursor-not-allowed disabled:opacity-50`}><KakaoMark/>카카오 로그인</button></>}
+      <div role="group" aria-label="회원 유형" className="my-6 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-[#eceff5] p-1">{(['일반 회원','트레이너'] as const).map(r=><button key={r} type="button" aria-pressed={r===role} onClick={()=>setRole(r)} className={`min-h-11 rounded-[9px] text-[15px] font-bold ${r===role?'bg-white text-ink shadow-sm':'text-muted hover:text-ink'}`}>{r}</button>)}</div>
+      <form className="grid gap-4" onSubmit={e=>{e.preventDefault();demoSignIn()}}>{trainer&&!signup&&<label className="block text-sm font-bold">체험할 코치<select className={`${field} mt-1.5`} value={coach} onChange={e=>setCoach(+e.target.value)}>{allCoaches().map(c=><option key={c.id} value={c.id}>{c.name} 코치 ({c.approval&&c.approval.status!=='APPROVED'?(c.approval.status==='PENDING'?'승인 대기':'반려됨'):sportText(c.specialties)})</option>)}</select></label>}{signup&&<label className="block text-sm font-bold">이름<input required className={`${field} mt-1.5`} value={name} onChange={e=>setName(e.target.value)} placeholder="표시할 이름"/></label>}<label className="block text-sm font-bold">이메일<input required type="email" className={`${field} mt-1.5`} placeholder="name@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-bold">비밀번호<input required minLength={4} type="password" className={`${field} mt-1.5`} placeholder="4자 이상, 실제 비밀번호는 쓰지 마세요"/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}<Consent agreed={agreed} change={setAgreed}/><div className="grid gap-1"><Button type="submit" disabled={!agreed}>{signup?'체험 계정 만들기':'체험 로그인'}</Button>{allowSkip&&trainer&&!signup&&<Button kind="secondary" onClick={demoSignIn}>로그인 없이 임시로 넘어가기</Button>}<Button kind="ghost" onClick={()=>setSignup(!signup)}>{signup?'이미 계정이 있어요':'처음이라면 회원가입'}</Button></div></form>
+      <div className="mt-4 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">또는</div>
+      <button type="button" aria-haspopup="dialog" disabled={!agreed} onClick={()=>setKakao(true)} className={`${kakaoButton} mt-4 disabled:cursor-not-allowed disabled:opacity-50`}><KakaoMark/>카카오 로그인</button>
       {kakao&&<KakaoDialog who={joining?'새 트레이너':trainer?`${coaches[coach].name} 코치`:'일반 회원'} close={()=>setKakao(false)} done={()=>{setKakao(false);void run(()=>signIn(joining?{name:'카카오 트레이너',role,email:'kakao-trainer@example.com'}:trainer?{name:coaches[coach].name,role,coach}:{name:'카카오 회원',role,email:'kakao@example.com'}))}}/>}</>}</div>
   </div>
 }
@@ -1097,11 +1104,11 @@ export default function App() {
       if(q.kind==='FEEDBACK'&&accept){setWorking(q.id);go('replies')}
     })
   }
-  function signOut(){void store.signOut().catch(showError);setWorking(null);returnTo.current=undefined;go('home')}
+  function signOut(){void store.signOut().catch(showError);setWorking(null);returnTo.current=undefined;go(admin?'admin':'home')}
   async function signIn(values:SignInValues){
     const member=await store.signIn(values)
     const back=returnTo.current;returnTo.current=undefined
-    setWorking(null);go(back??startPage(member.role))
+    setWorking(null);go(member.role==='관리자'?'admin-reports':back??startPage(member.role))
   }
 
   function startCall(c:CallRequest){void calling.run(()=>store.startCall(c))}
@@ -1189,6 +1196,7 @@ export default function App() {
       {page==='chat'&&<Chat threads={store.myThreads} error={store.chatError} active={active} select={setActive} actions={chatActions} start={id=>openChat(id)} discard={t=>{store.discardDraft(t);setActive(null)}} open={show} openById={open}/>}
       {page==='profile'&&<Profile saveReview={store.reviewCall} reports={reports} history={store.history} open={open} go={go} user={user}>{store.wallet&&<CreditHistory wallet={store.wallet}/>}{memberCalls}</Profile>}
       {page==='auth'&&<Auth signIn={signIn} user={user} notice={store.notice||loginReason} signOut={signOut}/>}
+      {!admin&&(page==='admin'||adminNav.some(n=>n.id===page))&&<AdminLogin signIn={signIn}/>}
       {admin&&page==='admin-reports'&&<AdminReports admin={admin}/>}
       {admin&&page==='admin-accounts'&&<AdminAccounts admin={admin}/>}
       {admin&&page==='admin-trainers'&&<AdminTrainers admin={admin}/>}
