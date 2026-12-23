@@ -8,7 +8,7 @@ import { ApiError, createAnalysis, getAnalysis, isDemo, isSample, listAnalyses, 
 import { acceptLabel, allCoaches, answering, answers, answersLeft, approved, callReviewable, callStatusNames, clipSeconds, coaches, coachList, creditCost, creditText, ended, kindLabel, memberName, needsReply, openCall, priceMissing, refunded, requestLabel, reviewable, sameClip, sportText, threadLabel } from './model'
 import type { ActiveCall, AnalysisRef, AutoMatch, CallDraft, CallRequest, CallStatus, Clip, Coach, Coaching, Matching as MatchingView, Member, Report, Review, Thread, TrainerRequest } from './model'
 import type { AnswerDraft, MessageDraft, SendOptions, SignInValues } from './store'
-import { ago, Avatar, Button, dateText, Empty, field, Icon, MemberBadge, photoProblem, section, SectionTitle, Status, Title } from './ui'
+import { ago, Avatar, Button, dateText, Empty, field, Icon, Logo, MemberBadge, photoProblem, section, SectionTitle, Status, Title } from './ui'
 import type { IconName } from './ui'
 import { AdminAccounts, adminNav, AdminReports, AdminTrainers } from './admin'
 import type { AdminPage } from './admin'
@@ -1170,7 +1170,7 @@ export default function App() {
     {readyCall&&!readyCall.hushed&&<ReadyAlarm request={readyCall} busy={calling.pending} start={()=>startCall(readyCall)} later={()=>store.snoozeCall(readyCall)}/>}
     {alarm&&<RequestAlarm key={alarm.key} request={alarm} busy={answeringRequest.pending} sound={sound} accept={()=>answer(alarm,true)} decline={()=>answer(alarm,false)} later={store.dismissAlarm}/>}
     <header className="sticky top-0 z-30 border-b border-line bg-white"><div className="mx-auto flex h-[64px] max-w-[1264px] items-center justify-between gap-3 px-4 sm:h-[68px] sm:px-8">
-      <a href={`#${startPage(user?.role)}`} className="inline-flex min-h-11 shrink-0 items-center gap-2.5 text-[24px] leading-none font-extrabold tracking-[-.06em]" aria-label="FormMate 홈"><span className="grid h-9 w-9 place-items-center rounded-[10px] bg-brand text-white"><Icon name="logo" size={23}/></span><span className="max-[359px]:hidden">FormMate<span className="text-brand">.</span></span>{!member&&<span className="rounded-md bg-ink px-2 py-1 text-[13px] tracking-normal text-white">{admin?'관리자':'트레이너'}</span>}</a>
+      <a href={`#${startPage(user?.role)}`} className="inline-flex min-h-11 shrink-0 items-center gap-2.5 text-[24px] leading-none font-extrabold tracking-[-.06em]" aria-label="FormMate 홈"><Logo className="h-9 sm:h-10"/><span className={member?'max-[359px]:hidden':'max-[399px]:hidden'}>FormMate<span className="text-brand">.</span></span>{!member&&<span className="rounded-md bg-ink px-2 py-1 text-[13px] tracking-normal text-white">{admin?'관리자':'트레이너'}</span>}</a>
       <nav aria-label="주 메뉴" className="hidden h-full items-center md:flex">{links()}</nav>
       <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
         {!admin&&<button ref={bell} type="button" aria-label="알림" aria-expanded={notices} onClick={()=>setNotices(!notices)} className="relative grid h-11 w-11 place-items-center rounded-xl text-muted hover:bg-page"><Icon name="alarm" size={21}/>{(readyCall||fresh.length>0)&&<span className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-white bg-brand"/>}</button>}

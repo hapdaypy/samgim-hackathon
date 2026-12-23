@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { GITHUB, INQUIRY_FORM } from './links'
 import { PrivacyDialog, TermsDialog } from './policy'
-import { CopyEmail, Icon } from './ui'
+import { CopyEmail, Icon, Logo } from './ui'
 
 const policies = ['서비스 이용약관', '개인정보 처리방침'] as const
 type Policy = typeof policies[number]
@@ -29,7 +29,7 @@ export function Footer({ services, support, note }: { services: readonly { id: s
       <div className="md:justify-self-end"><h2 className="mb-2 text-[15px] font-extrabold text-ink">팔로우</h2><a href={GITHUB} target="_blank" rel="noreferrer" aria-label="FormMate 팀 GitHub, 새 창" className="grid h-11 w-11 place-items-center rounded-xl border border-line hover:bg-page"><Icon name="github" size={21}/></a></div>
     </div>
     <div className="mt-8 grid items-center gap-x-6 gap-y-5 border-t border-line pt-5 md:grid-cols-[1fr_auto_1fr]">
-      <p className="flex items-center gap-2.5 text-sm text-muted"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-brand text-white"><Icon name="logo" size={20}/></span><strong className="text-xl leading-none font-extrabold tracking-[-.06em] text-ink">FormMate<span className="text-brand">.</span></strong><span>운동 자세 코칭 플랫폼</span></p>
+      <p className="flex items-center gap-2.5 text-sm text-muted"><Logo className="h-9"/><strong className="text-xl leading-none font-extrabold tracking-[-.06em] text-ink">FormMate<span className="text-brand">.</span></strong><span>운동 자세 코칭 플랫폼</span></p>
       <TopButton className="hidden md:grid"/>
       <div className="flex items-end justify-between gap-4 text-sm text-muted md:justify-end md:text-right"><p>{note && <span className="block">{note}</span>}© 2026 FormMate. All rights reserved.</p><TopButton className="grid md:hidden"/></div>
     </div>

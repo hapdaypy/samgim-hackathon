@@ -7,7 +7,7 @@ import { ApiError } from './server/api'
 
 const paths = {
   up: 'M12 19V5m-7 7 7-7 7 7', github: 'M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22',
-  logo: 'M2 13h5l3-8 4 14 3-8h5', home: 'm3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M9 21v-7h6v7',
+  home: 'm3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M9 21v-7h6v7',
   scan: 'M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3M3 12h4l2-4 4 8 2-4h6',
   video: 'M15 8l6-3v14l-6-3M3 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
   chat: 'M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.6-3.4A8.5 8.5 0 1 1 21 11.5Z M8 11h8m-8 4h5',
@@ -95,3 +95,5 @@ export function CopyText({ text, className }: { text: string; className: string 
     <span role="status" className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 whitespace-nowrap">{result && <span className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[13px] font-bold text-white">{result.ok ? <><Icon name="check" size={15}/>복사했어요</> : '복사하지 못했어요'}</span>}</span></span>
 }
 export const CopyEmail = ({ className }: { className: string }) => <CopyText text={EMAIL} className={className}/>
+/** 옆에 항상 FormMate 글자나 이름표가 있어서 그림은 읽지 않아요. */
+export const Logo = ({ className }: { className: string }) => <img src="/logo.webp" alt="" width={192} height={162} className={`w-auto shrink-0 ${className}`}/>
