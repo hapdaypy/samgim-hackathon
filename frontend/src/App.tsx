@@ -483,7 +483,7 @@ function Trainers({select,match,children}: {select:(id:number)=>void; match:(spo
   const [sport,setSport]=useState<Exercise|''>(''),[price,setPrice]=useState(''),[status,setStatus]=useState('')
   const rows=coachList().filter(c=>(!sport||c.specialties.includes(sport))&&(!price||(c.callPrice!==null&&c.callPrice<=+price))&&(!status||c.callStatus===status))
   const ready=coachList().filter(c=>c.callStatus==='AVAILABLE'&&(!sport||c.specialties.includes(sport)))
-  const filters=[{label:'통화 가격',value:price,set:setPrice,opts:[16000,18000,22000].map(won=>[String(won),`${priceText(won)} 이하`])},{label:'접속 상태',value:status,set:setStatus,opts:Object.entries(callStatusNames)}]
+  const filters=[{label:'통화 가격',value:price,set:setPrice,opts:[6000,8000,10000].map(won=>[String(won),`${priceText(won)} 이하`])},{label:'접속 상태',value:status,set:setStatus,opts:Object.entries(callStatusNames)}]
   const filtered=!!(sport||price||status)
   function reset(){setSport('');setPrice('');setStatus('')}
   return <><Title title="트레이너 찾기" desc="내 운동에 맞는 코치를 골라 자세를 점검해 보세요."/>

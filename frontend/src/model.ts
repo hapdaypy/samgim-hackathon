@@ -28,10 +28,10 @@ export const sportText = (list:Exercise[]) => list.map(e=>exerciseNames[e]).join
 // 트레이너 ID를 키로 하는 표. 체험 모드는 예시 코치 4명, 서버 모드는 server/trainers.ts가 채워요.
 // 트레이너가 프로필을 저장하거나 통화 받기를 바꾸면 이 표를 고쳐서 회원 화면에도 보여요.
 export const coaches: Record<number, Coach> = isDemo ? {
-  0: { name: '김도윤', feedbackPrice: 12000, feedbackAnswerLimit: 3, specialties: ['SQUAT','DEADLIFT'], certification: '생활스포츠지도사 2급', callPrice: 18000, callStatus: 'AVAILABLE', bio: '기본부터 차근차근, 혼자서도 재현할 수 있는 자세를 함께 만듭니다.' },
-  1: { name: '이서아', feedbackPrice: 10000, feedbackAnswerLimit: 3, specialties: ['SQUAT','BENCH_PRESS'], certification: '국제 공인 퍼스널 트레이너', callPrice: 16000, callStatus: 'AVAILABLE', bio: '처음 운동하시는 분도 이해하기 쉬운 동작과 설명으로 코칭합니다.' },
-  2: { name: '박준혁', feedbackPrice: 15000, feedbackAnswerLimit: 5, specialties: ['SQUAT','DEADLIFT','BENCH_PRESS'], certification: '생활스포츠지도사 1급', callPrice: 22000, callStatus: 'BUSY', bio: '3대 운동에서 힘을 전달하는 방법과 몸의 균형을 중점적으로 살펴봅니다.' },
-  3: { name: '정하린', feedbackPrice: 9000, feedbackAnswerLimit: 2, specialties: ['DEADLIFT','BENCH_PRESS'], certification: '생활스포츠지도사 2급', callPrice: 15000, callStatus: 'OFFLINE', bio: '편안한 운동 습관이 자리 잡도록 개인별 연습 방법을 안내합니다.' },
+  0: { name: '김도윤', feedbackPrice: 4000, feedbackAnswerLimit: 3, specialties: ['SQUAT','DEADLIFT'], certification: '생활스포츠지도사 2급', callPrice: 8000, callStatus: 'AVAILABLE', bio: '기본부터 차근차근, 혼자서도 재현할 수 있는 자세를 함께 만듭니다.' },
+  1: { name: '이서아', feedbackPrice: 3500, feedbackAnswerLimit: 3, specialties: ['SQUAT','BENCH_PRESS'], certification: '국제 공인 퍼스널 트레이너', callPrice: 7000, callStatus: 'AVAILABLE', bio: '처음 운동하시는 분도 이해하기 쉬운 동작과 설명으로 코칭합니다.' },
+  2: { name: '박준혁', feedbackPrice: 5000, feedbackAnswerLimit: 5, specialties: ['SQUAT','DEADLIFT','BENCH_PRESS'], certification: '생활스포츠지도사 1급', callPrice: 10000, callStatus: 'BUSY', bio: '3대 운동에서 힘을 전달하는 방법과 몸의 균형을 중점적으로 살펴봅니다.' },
+  3: { name: '정하린', feedbackPrice: 3000, feedbackAnswerLimit: 2, specialties: ['DEADLIFT','BENCH_PRESS'], certification: '생활스포츠지도사 2급', callPrice: 6000, callStatus: 'OFFLINE', bio: '편안한 운동 습관이 자리 잡도록 개인별 연습 방법을 안내합니다.' },
 } : {}
 export const allCoaches = () => Object.entries(coaches).map(([id,c])=>({...c,id:Number(id)}))
 export const approved = (c?:Coach) => (c?.approval?.status??'APPROVED')==='APPROVED'
