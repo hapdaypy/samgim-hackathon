@@ -153,7 +153,7 @@
 ```json
 {
   "exercise": "SQUAT",
-  "analyzerVersion": "1.0",
+  "analyzerVersion": "1.1",
   "pain": { "part": "KNEE", "level": 4, "timing": "DURING" },
   "measurements": [
     { "metric": "SHOULDER_TILT", "phase": "BOTTOM",
@@ -172,7 +172,7 @@
 ```json
 {
   "exercise": "DEADLIFT",
-  "analyzerVersion": "1.0",
+  "analyzerVersion": "1.1",
   "measurements": [
     { "metric": "SHOULDER_TILT", "phase": "LIFT_OFF",
       "reps": [{ "timeMs": 1200, "value": -4.1 }, { "timeMs": 5400, "value": -3.6 }, { "timeMs": 9800, "value": -4.8 }] },
@@ -194,7 +194,7 @@
 ```json
 {
   "exercise": "BENCH_PRESS",
-  "analyzerVersion": "1.0",
+  "analyzerVersion": "1.1",
   "measurements": [
     { "metric": "WRIST_HEIGHT_DIFF", "phase": "BOTTOM",
       "reps": [{ "timeMs": 1500, "value": 1.8 }, { "timeMs": 4300, "value": -0.9 }, { "timeMs": 7200, "value": 2.2 }] },

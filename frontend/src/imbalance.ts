@@ -16,7 +16,7 @@ export type Analysis = { id: number; exercise: Exercise; repCount: number; overa
 export type Issue = Pick<Measurement, 'metric' | 'phase' | 'level' | 'direction'>
 export type AnalysisSummary = Pick<Analysis, 'id' | 'exercise' | 'repCount' | 'overallLevel' | 'pain' | 'createdAt'> & { issues: Issue[] }
 
-export const ANALYZER_VERSION = '1.0'
+export const ANALYZER_VERSION = '1.1'
 export const metricUnit: Record<Metric, Unit> = { SHOULDER_TILT: 'DEGREE', PELVIS_TILT: 'DEGREE', PELVIS_SHIFT: 'PERCENT', KNEE_INWARD_DIFF: 'DEGREE', WRIST_HEIGHT_DIFF: 'PERCENT', ELBOW_ANGLE_DIFF: 'DEGREE' }
 const metricRange: Record<Metric, number> = { SHOULDER_TILT: 90, PELVIS_TILT: 90, PELVIS_SHIFT: 200, KNEE_INWARD_DIFF: 90, WRIST_HEIGHT_DIFF: 200, ELBOW_ANGLE_DIFF: 180 }
 export const thresholds: Record<Unit, { slight: number; notable: number }> = { DEGREE: { slight: 5, notable: 10 }, PERCENT: { slight: 10, notable: 20 } }

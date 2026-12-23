@@ -1,4 +1,4 @@
-import { evaluate, exerciseNames, summarize } from './imbalance'
+import { ANALYZER_VERSION, evaluate, exerciseNames, summarize } from './imbalance'
 import type { Analysis, AnalysisRequest, AnalysisSummary, Exercise, Metric, Phase } from './imbalance'
 
 import { ApiError, errorOf, isDemo, request as send } from './server/api'
@@ -46,7 +46,7 @@ export async function getAnalysis(id: number): Promise<Analysis> {
 /* 영상 없이 체험하기: 명세의 요청 예시 값 그대로 */
 type Row = [Metric, Phase, number[]]
 function sampleRequest(exercise: Exercise, times: Partial<Record<Phase, number[]>>, rows: Row[]): AnalysisRequest {
-  return { exercise, analyzerVersion: '1.0', measurements: rows.map(([metric, phase, values]) => ({ metric, phase, reps: values.map((value, i) => ({ timeMs: times[phase]![i], value })) })) }
+  return { exercise, analyzerVersion: ANALYZER_VERSION, measurements: rows.map(([metric, phase, values]) => ({ metric, phase, reps: values.map((value, i) => ({ timeMs: times[phase]![i], value })) })) }
 }
 const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString()
 export const sampleRequests: Record<Exercise, AnalysisRequest> = {

@@ -6,7 +6,7 @@ const reps = (...values) => values.map((value, i) => ({ timeMs: 1000 * (i + 1), 
 test('명세의 스쿼트 요청 예시가 응답 예시와 같다', () => {
   const t = [1800, 5200, 8700], row = (metric, v) => ({ metric, phase: 'BOTTOM', reps: v.map((value, i) => ({ timeMs: t[i], value })) })
   const pain = { part: 'KNEE', level: 4, timing: 'DURING' }
-  const a = evaluate({ exercise: 'SQUAT', analyzerVersion: '1.0', pain, measurements: [row('SHOULDER_TILT', [1.1, -.4, .9]), row('PELVIS_TILT', [7.2, 6.4, 8.1]), row('PELVIS_SHIFT', [13.5, 8.2, 14]), row('KNEE_INWARD_DIFF', [-2, 1.5, -1.2])] }, 501, 'x')
+  const a = evaluate({ exercise: 'SQUAT', analyzerVersion: '1.1', pain, measurements: [row('SHOULDER_TILT', [1.1, -.4, .9]), row('PELVIS_TILT', [7.2, 6.4, 8.1]), row('PELVIS_SHIFT', [13.5, 8.2, 14]), row('KNEE_INWARD_DIFF', [-2, 1.5, -1.2])] }, 501, 'x')
   assert.equal(a.overallLevel, 'SLIGHT'); assert.equal(a.repCount, 3); assert.deepEqual(a.pain, pain)
   assert.deepEqual(a.measurements.map(m => [m.value, m.unit, m.level, m.direction, m.affectedReps, m.timeMs]), [
     [.9, 'DEGREE', 'BALANCED', null, 0, 8700], [7.2, 'DEGREE', 'SLIGHT', 'RIGHT', 3, 1800], [13.5, 'PERCENT', 'SLIGHT', 'RIGHT', 2, 1800], [1.2, 'DEGREE', 'BALANCED', null, 0, 8700]])

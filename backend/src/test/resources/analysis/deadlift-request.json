@@ -1,6 +1,6 @@
 {
   "exercise": "DEADLIFT",
-  "analyzerVersion": "1.0",
+  "analyzerVersion": "1.1",
   "measurements": [
     { "metric": "SHOULDER_TILT", "phase": "LIFT_OFF",
       "reps": [{ "timeMs": 1200, "value": -4.1 }, { "timeMs": 5400, "value": -3.6 }, { "timeMs": 9800, "value": -4.8 }] },

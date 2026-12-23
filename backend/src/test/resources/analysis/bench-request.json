@@ -1,6 +1,6 @@
 {
   "exercise": "BENCH_PRESS",
-  "analyzerVersion": "1.0",
+  "analyzerVersion": "1.1",
   "measurements": [
     { "metric": "WRIST_HEIGHT_DIFF", "phase": "BOTTOM",
       "reps": [{ "timeMs": 1500, "value": 1.8 }, { "timeMs": 4300, "value": -0.9 }, { "timeMs": 7200, "value": 2.2 }] },
