@@ -136,14 +136,22 @@ class AnalysisIntegrationTest {
     }
 
     @Test
-    void rejectsDifferentRepCountsAndFewerThanThreeReps() throws Exception {
+    void rejectsDifferentRepCountsAndEmptyRepsButAcceptsOneRep() throws Exception {
         var different = example("squat-request");
         reps(different, 0).add(mapper.createObjectNode().put("timeMs", 12000).put("value", 0));
         invalid(create(different)).andExpect(jsonPath("$.fieldErrors[0].field").value("measurements"));
 
-        var tooFew = example("squat-request");
-        reps(tooFew, 0).remove(2);
-        invalid(create(tooFew)).andExpect(jsonPath("$.fieldErrors[0].field").value("measurements[0].reps"));
+        var empty = example("squat-request");
+        reps(empty, 0).removeAll();
+        invalid(create(empty)).andExpect(jsonPath("$.fieldErrors[0].field").value("measurements[0].reps"));
+
+        var one = example("squat-request");
+        for (int i = 0; i < measurements(one).size(); i++) {
+            while (reps(one, i).size() > 1) {
+                reps(one, i).remove(1);
+            }
+        }
+        create(one).andExpect(status().isCreated()).andExpect(jsonPath("$.repCount").value(1));
     }
 
     @Test

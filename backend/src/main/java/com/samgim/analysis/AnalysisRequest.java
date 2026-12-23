@@ -44,7 +44,7 @@ record AnalysisRequest(
             @NotNull(message = "측정 항목을 입력해 주세요.") Metric metric,
             @NotNull(message = "측정 시점을 입력해 주세요.") Phase phase,
             @NotNull(message = "회차별 측정값을 입력해 주세요.")
-            @Size(min = 3, max = 30, message = "회차는 3~30개여야 합니다.")
+            @Size(min = 1, max = 30, message = "회차는 1~30개여야 합니다.")
             List<@NotNull(message = "회차별 측정값을 입력해 주세요.") @Valid Rep> reps) {
         ExerciseProtocol.Key key() {
             return new ExerciseProtocol.Key(metric, phase);
