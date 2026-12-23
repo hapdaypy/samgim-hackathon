@@ -2,6 +2,7 @@ package com.samgim.inbox;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -47,15 +48,22 @@ public class InboxReader {
                         WHERE m.thread_id = t.id AND m.analysis_id IS NOT NULL ORDER BY m.id LIMIT 1),
                        (SELECT m.video_id FROM feedback_messages m
                         WHERE m.thread_id = t.id AND m.video_id IS NOT NULL ORDER BY m.id LIMIT 1),
-                       t.answer_limit, NULL, t.created_at, NULL
+                       t.answer_limit, NULL, t.created_at,
+                       CASE t.status WHEN 'REQUESTED' THEN t.created_at + make_interval(secs => :feedbackLifetime) END
                 FROM feedback_threads t
                 WHERE t.trainer_id = :trainerId
                   AND t.status IN ('REQUESTED', 'WAITING_ANSWER', 'ANSWERED', 'CLOSED', 'DECLINED')
             ) item
             JOIN users member ON member.id = item.member_id
+            -- 승인이 취소된 트레이너에게는 첨부한 측정 결과의 요약도 보이지 않는다.
             LEFT JOIN analyses a ON a.id = item.analysis_id
+                AND EXISTS (SELECT 1 FROM trainer_profiles p
+                            WHERE p.user_id = :trainerId AND p.approval_status = 'APPROVED')
             LEFT JOIN videos v ON v.id = item.video_id
             """;
+
+    /** 수락 전 피드백 요청의 유효 기간. */
+    public static final Duration FEEDBACK_REQUEST_LIFETIME = Duration.ofDays(7);
 
     private final JdbcClient jdbc;
 
@@ -66,6 +74,7 @@ public class InboxReader {
     public Optional<InboxItem> find(long trainerId, InboxKind kind, long id) {
         return jdbc.sql(ITEMS + "WHERE item.kind = :kind AND item.id = :id")
                 .param("trainerId", trainerId)
+                .param("feedbackLifetime", FEEDBACK_REQUEST_LIFETIME.toSeconds())
                 .param("kind", kind.name())
                 .param("id", id)
                 .query((row, number) -> toItem(row))
@@ -82,7 +91,8 @@ public class InboxReader {
                                    OR (item.kind COLLATE "C" = :kind AND item.id < :id))))
                         """)
                 + " ORDER BY item.requested_at DESC, item.kind COLLATE \"C\", item.id DESC LIMIT :limit";
-        var statement = jdbc.sql(sql).param("trainerId", trainerId).param("limit", limit);
+        var statement = jdbc.sql(sql).param("trainerId", trainerId).param("limit", limit)
+                .param("feedbackLifetime", FEEDBACK_REQUEST_LIFETIME.toSeconds());
         if (status != null) {
             statement = statement.param("status", status.name());
         }
@@ -96,7 +106,7 @@ public class InboxReader {
 
     private static InboxItem toItem(ResultSet row) throws SQLException {
         var analysisId = row.getObject("analysis_id", Long.class);
-        var analysis = analysisId == null ? null : new AnalysisSummary(analysisId,
+        var analysis = analysisId == null || row.getString("exercise") == null ? null : new AnalysisSummary(analysisId,
                 Exercise.valueOf(row.getString("exercise")), Level.valueOf(row.getString("overall_level")));
         var videoId = row.getObject("video_id", Long.class);
         var video = videoId == null ? null : new InboxItem.Video(videoId, row.getString("file_name"));

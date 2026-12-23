@@ -47,7 +47,7 @@ class ThreadIntegrationTest extends ChatTestSupport {
                 {"id":%d,"trainer":{"id":%d,"name":"박코치","photoUrl":null},"member":{"id":%d,"name":"김회원"},
                  "status":"REQUESTED","answerLimit":3,"answersUsed":0,"closeRequestedAt":null,"closeReason":null,
                  "lastMessage":{"senderRole":"MEMBER","text":"  무릎 방향이 맞나요?\\n"},
-                 "lastMessageAt":"%s","createdAt":"%s","review":null}
+                 "lastMessageAt":"%s","createdAt":"%s","review":null,"payment":null}
                 """.formatted(thread.get("id").asLong(), userId(TRAINER), userId(MEMBER), createdAt, createdAt));
         assertThat(thread).isEqualTo(expected);
         assertThat(thread.propertyNames()).containsExactlyElementsOf(expected.propertyNames());

@@ -22,8 +22,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -33,7 +32,10 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.web.cors.CorsConfiguration;
@@ -41,6 +43,8 @@ import org.springframework.web.cors.DefaultCorsProcessor;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 import tools.jackson.databind.ObjectMapper;
+
+import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
 
 @Configuration
 @EnableMethodSecurity
@@ -65,6 +69,16 @@ class SecurityConfig {
             mapper.writeValue(response.getOutputStream(), forbiddenError);
         };
 
+        // 만료된 토큰이 붙어 있어도 로그인·갱신·로그아웃이 되게, 공개 주소에서는 토큰을 읽지 않는다.
+        RequestMatcher publicRequests = new OrRequestMatcher(
+                pathPattern(HttpMethod.POST, "/auth/**"),
+                pathPattern(HttpMethod.POST, "/admin/auth/login"),
+                // 토큰은 연결한 뒤 AUTH 메시지로 검사한다.
+                pathPattern(HttpMethod.GET, "/ws"),
+                pathPattern(HttpMethod.GET, "/media/**"),
+                pathPattern(HttpMethod.HEAD, "/media/**"));
+        var bearerTokens = new DefaultBearerTokenResolver();
+
         return http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -75,21 +89,25 @@ class SecurityConfig {
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorized)
                         .accessDeniedHandler(forbidden))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
-                        // 토큰은 연결한 뒤 AUTH 메시지로 검사한다.
-                        .requestMatchers(HttpMethod.GET, "/ws").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
-                        .requestMatchers(HttpMethod.HEAD, "/media/**").permitAll()
+                        .requestMatchers(publicRequests).permitAll()
+                        .requestMatchers("/admin/**").hasRole(Role.ADMIN.name())
+                        // 정지 계정은 토큰 없이 탈퇴한다. 서비스가 로그인이나 WITHDRAW 토큰을 확인한다.
+                        .requestMatchers(HttpMethod.POST, "/users/me/withdraw").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/users/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/videos", "/feedback-threads").hasRole(Role.MEMBER.name())
                         .requestMatchers(HttpMethod.POST, "/call-requests").hasRole(Role.MEMBER.name())
                         .requestMatchers(HttpMethod.GET, "/call-requests").hasRole(Role.MEMBER.name())
+                        .requestMatchers("/credits", "/credits/**").hasRole(Role.MEMBER.name())
                         .requestMatchers("/call-assignments/**").hasRole(Role.TRAINER.name())
                         .requestMatchers("/trainers/me", "/trainers/me/**").hasRole(Role.TRAINER.name())
                         .requestMatchers(HttpMethod.POST, "/analyses").hasRole(Role.MEMBER.name())
                         .requestMatchers(HttpMethod.GET, "/analyses").hasRole(Role.MEMBER.name())
-                        .anyRequest().authenticated())
+                        // 관리자는 회원·트레이너 API를 쓸 수 없다.
+                        .anyRequest().hasAnyRole(Role.MEMBER.name(), Role.TRAINER.name()))
                 .oauth2ResourceServer(resource -> resource.authenticationEntryPoint(unauthorized)
                         .accessDeniedHandler(forbidden)
+                        .bearerTokenResolver(request ->
+                                publicRequests.matches(request) ? null : bearerTokens.resolve(request))
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(authenticationConverter())))
                 .build();
     }
@@ -136,31 +154,13 @@ class SecurityConfig {
         return NimbusJwtEncoder.withSecretKey(key).algorithm(MacAlgorithm.HS256).build();
     }
 
+    /** sessions는 토큰의 세션과 사용자 상태를 확인한다. */
     @Bean
-    JwtDecoder jwtDecoder(SecretKey key) {
+    JwtDecoder jwtDecoder(SecretKey key, OAuth2TokenValidator<Jwt> sessions) {
         var decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(Duration.ZERO), SecurityConfig::validateClaims));
+                new JwtTimestampValidator(Duration.ZERO), sessions));
         return decoder;
-    }
-
-    private static OAuth2TokenValidatorResult validateClaims(Jwt jwt) {
-        if (jwt.getExpiresAt() != null
-                && jwt.getClaims().get("sub") instanceof String subject
-                && jwt.getClaims().get("role") instanceof String role) {
-            try {
-                Long.parseLong(subject);
-                Role.valueOf(role);
-                return OAuth2TokenValidatorResult.success();
-            } catch (IllegalArgumentException exception) {
-                return invalidClaims();
-            }
-        }
-        return invalidClaims();
-    }
-
-    private static OAuth2TokenValidatorResult invalidClaims() {
-        return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
     }
 
     private static JwtAuthenticationConverter authenticationConverter() {

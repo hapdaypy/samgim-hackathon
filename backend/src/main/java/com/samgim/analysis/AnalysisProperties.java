@@ -13,6 +13,10 @@ record AnalysisProperties(Thresholds degree, Thresholds percent, Duration feedba
         }
     }
 
+    Thresholds thresholds(Unit unit) {
+        return unit == Unit.DEGREE ? degree : percent;
+    }
+
     record Thresholds(BigDecimal slight, BigDecimal notable) {
         Thresholds {
             if (slight == null || notable == null || slight.signum() <= 0 || notable.compareTo(slight) <= 0) {

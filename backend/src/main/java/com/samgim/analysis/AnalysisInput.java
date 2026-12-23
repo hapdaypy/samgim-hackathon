@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.samgim.common.ApiException;
+import com.samgim.common.Exercise;
 import com.samgim.common.InvalidInput;
 
 import static com.samgim.analysis.AnalysisRequest.Measurement;
@@ -42,7 +43,29 @@ final class AnalysisInput {
             ordered.add(measurement);
         }
         validateTiming(ordered, protocol.phases());
+        validateSquatFields(request, ordered.getFirst().reps().size());
         return ordered;
+    }
+
+    static AnalysisRequest.StartTilt startTilt(AnalysisRequest request) {
+        var tilt = request.startTilt();
+        return tilt == null ? null : new AnalysisRequest.StartTilt(round(tilt.shoulder()), round(tilt.pelvis()));
+    }
+
+    private static void validateSquatFields(AnalysisRequest request, int repCount) {
+        boolean squat = request.exercise() == Exercise.SQUAT;
+        if (!squat && request.startTilt() != null) {
+            throw invalid("startTilt", "스쿼트에서만 보낼 수 있습니다.");
+        }
+        if (request.depths() == null) {
+            return;
+        }
+        if (!squat) {
+            throw invalid("depths", "스쿼트에서만 보낼 수 있습니다.");
+        }
+        if (request.depths().size() != repCount) {
+            throw invalid("depths", "깊이의 개수가 회차 개수와 같아야 합니다.");
+        }
     }
 
     private static Measurement normalizeReps(Measurement measurement, int index) {

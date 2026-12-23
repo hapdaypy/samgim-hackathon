@@ -28,6 +28,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -50,6 +51,7 @@ class RealtimeIntegrationTest extends RealtimeTestSupport {
     @Autowired ApplicationEventPublisher events;
     @Autowired TransactionTemplate transaction;
     @Autowired JwtEncoder encoder;
+    @Autowired JwtDecoder decoder;
     @Autowired BusyTrainers busy;
 
     @BeforeEach
@@ -122,6 +124,7 @@ class RealtimeIntegrationTest extends RealtimeTestSupport {
         var claims = JwtClaimsSet.builder()
                 .subject(Long.toString(userId(MEMBER)))
                 .claim("role", "MEMBER")
+                .claim("sid", decoder.decode(accessToken(MEMBER)).getClaimAsString("sid"))
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(3))
                 .build();

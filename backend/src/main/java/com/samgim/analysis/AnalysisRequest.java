@@ -8,6 +8,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.samgim.common.Exercise;
 import com.samgim.common.StrictInteger;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -26,18 +28,26 @@ record AnalysisRequest(
         String analyzerVersion,
         @NotNull(message = "측정 항목을 입력해 주세요.")
         List<@NotNull(message = "측정 항목을 입력해 주세요.") @Valid Measurement> measurements,
-        @Valid Pain pain) {
+        @Valid Pain pain,
+        @Valid StartTilt startTilt,
+        @Size(min = 1, max = 30, message = "깊이는 회차마다 하나씩 보내 주세요.")
+        List<@NotNull(message = "깊이를 입력해 주세요.")
+             @Min(value = 0, message = "깊이는 0 이상이어야 합니다.")
+             @Max(value = 100, message = "깊이는 100 이하여야 합니다.") Integer> depths) {
 
     @JsonCreator
     static AnalysisRequest from(@JsonProperty("exercise") Exercise exercise,
                                 @JsonProperty("analyzerVersion") JsonNode version,
                                 @JsonProperty("measurements") List<Measurement> measurements,
-                                @JsonProperty("pain") Pain pain) {
+                                @JsonProperty("pain") Pain pain,
+                                @JsonProperty("startTilt") StartTilt startTilt,
+                                @JsonProperty("depths") @JsonDeserialize(contentUsing = StrictInteger.class)
+                                List<Integer> depths) {
         String analyzerVersion = null;
         if (version != null && !version.isNull()) {
             analyzerVersion = version.isString() ? version.asString() : "";
         }
-        return new AnalysisRequest(exercise, analyzerVersion, measurements, pain);
+        return new AnalysisRequest(exercise, analyzerVersion, measurements, pain, startTilt, depths);
     }
 
     record Measurement(
@@ -66,6 +76,16 @@ record AnalysisRequest(
             @Max(value = 10, message = "통증 정도는 10 이하여야 합니다.")
             @JsonDeserialize(using = StrictInteger.class) Integer level,
             @NotNull(message = "통증 시점을 입력해 주세요.") PainTiming timing) {}
+
+    record StartTilt(
+            @NotNull(message = "어깨 기울기를 입력해 주세요.")
+            @DecimalMin(value = "-90", message = "기울기는 -90 이상이어야 합니다.")
+            @DecimalMax(value = "90", message = "기울기는 90 이하여야 합니다.")
+            @JsonDeserialize(using = StrictDecimal.class) BigDecimal shoulder,
+            @NotNull(message = "골반 기울기를 입력해 주세요.")
+            @DecimalMin(value = "-90", message = "기울기는 -90 이상이어야 합니다.")
+            @DecimalMax(value = "90", message = "기울기는 90 이하여야 합니다.")
+            @JsonDeserialize(using = StrictDecimal.class) BigDecimal pelvis) {}
 
     static final class StrictDecimal extends ValueDeserializer<BigDecimal> {
         @Override

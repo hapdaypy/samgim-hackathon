@@ -3,7 +3,9 @@ package com.samgim.call;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import com.samgim.common.CallLock;
 import com.samgim.common.NotFound;
+import com.samgim.credit.CreditLedger;
 import com.samgim.inbox.InboxItem;
 import com.samgim.inbox.InboxKind;
 import com.samgim.inbox.InboxReader;
@@ -20,9 +22,12 @@ class AssignmentService {
     private final CallStarter starter;
     private final InboxReader inbox;
     private final ApplicationEventPublisher events;
+    private final CallUserLocks parties;
+    private final CreditLedger credits;
 
     AssignmentService(CallAssignmentRepository assignments, CallRequestRepository requests, CallLock lock,
-                      Matching matching, CallStarter starter, InboxReader inbox, ApplicationEventPublisher events) {
+                      Matching matching, CallStarter starter, InboxReader inbox, ApplicationEventPublisher events,
+                      CallUserLocks parties, CreditLedger credits) {
         this.assignments = assignments;
         this.requests = requests;
         this.lock = lock;
@@ -30,11 +35,14 @@ class AssignmentService {
         this.starter = starter;
         this.inbox = inbox;
         this.events = events;
+        this.parties = parties;
+        this.credits = credits;
     }
 
     @Transactional
     InboxItem accept(long trainerId, long assignmentId) {
         lock.acquire();
+        parties.assignment(assignmentId);
         var assignment = lockOwn(trainerId, assignmentId);
         var request = lockRequest(assignment);
         Instant now = now();
@@ -51,6 +59,7 @@ class AssignmentService {
         }
         assignment.respond(AssignmentStatus.ACCEPTED, now);
         starter.start(request, trainerId, now);
+        credits.matched(request.id(), trainerId, assignment.credits());
         notifyTrainer(assignment, CallNotice.Change.UPDATED);
         notifyMember(request);
         return inboxItem(assignment);
@@ -59,6 +68,7 @@ class AssignmentService {
     @Transactional
     InboxItem decline(long trainerId, long assignmentId) {
         lock.acquire();
+        parties.assignment(assignmentId);
         var assignment = lockOwn(trainerId, assignmentId);
         var request = lockRequest(assignment);
         Instant now = now();
@@ -74,6 +84,7 @@ class AssignmentService {
     @Transactional
     void expire(long assignmentId) {
         lock.acquire();
+        parties.assignment(assignmentId);
         var assignment = assignments.findForUpdate(assignmentId).orElseThrow(NotFound::create);
         Instant now = now();
         if (assignment.status() != AssignmentStatus.PENDING || now.isBefore(assignment.expiresAt())) {

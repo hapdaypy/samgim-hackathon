@@ -33,6 +33,7 @@ abstract class ChatTestSupport extends ApiTestSupport {
 
     @BeforeEach
     void cleanChat() {
+        freePrices();
         jdbc.update("DELETE FROM feedback_messages");
         jdbc.update("DELETE FROM feedback_threads");
         jdbc.update("DELETE FROM videos");
@@ -76,7 +77,7 @@ abstract class ChatTestSupport extends ApiTestSupport {
     }
 
     ResultActions create(String member, ObjectNode body) throws Exception {
-        return as(member, json(post(THREADS), body.toString()));
+        return as(member, json(post(THREADS), withCredits(body).toString()));
     }
 
     ResultActions send(String email, long threadId, ObjectNode body) throws Exception {

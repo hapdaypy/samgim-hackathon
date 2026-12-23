@@ -59,6 +59,10 @@ class Call {
         return id;
     }
 
+    long callRequestId() {
+        return callRequestId;
+    }
+
     long memberId() {
         return memberId;
     }

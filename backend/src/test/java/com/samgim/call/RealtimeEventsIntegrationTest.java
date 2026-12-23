@@ -50,6 +50,7 @@ class RealtimeEventsIntegrationTest extends RealtimeTestSupport {
     @BeforeEach
     void connectEveryone() {
         cleanData();
+        freePrices();
         jdbc.update("UPDATE trainer_profiles SET is_available = true");
         clients.clear();
         for (String email : List.of(MEMBER, OTHER_MEMBER, FIRST, SECOND)) {
@@ -194,11 +195,11 @@ class RealtimeEventsIntegrationTest extends RealtimeTestSupport {
     @Test
     void repeatingTheFirstQuestionSendsNothing() throws Exception {
         var body = message("질문").put("trainerId", userId(FIRST));
-        ok(MEMBER, json(post(THREADS), body.toString()));
+        ok(MEMBER, json(post(THREADS), withCredits(body).toString()));
         received(FIRST, CREATED);
         received(MEMBER, THREAD);
 
-        ok(MEMBER, json(post(THREADS), body.toString()));
+        ok(MEMBER, json(post(THREADS), withCredits(body).toString()));
 
         assertQuiet(MEMBER, FIRST, SECOND, OTHER_MEMBER);
     }
@@ -318,12 +319,12 @@ class RealtimeEventsIntegrationTest extends RealtimeTestSupport {
     void rolledBackChangesSendNothing() throws Exception {
         long requested = requestedThread();
 
-        rolledBack(MEMBER, json(post(THREADS), message("질문").put("trainerId", userId(SECOND)).toString()));
+        rolledBack(MEMBER, json(post(THREADS), withCredits(message("질문")).put("trainerId", userId(SECOND)).toString()));
         rolledBack(MEMBER, json(post(THREADS + "/{id}/messages", requested), message("추가").toString()));
         rolledBack(FIRST, post(THREADS + "/{id}/accept", requested));
         rolledBack(MEMBER, post(THREADS + "/{id}/cancel", requested));
-        rolledBack(MEMBER, json(post(REQUESTS), "{\"mode\":\"AUTO\"}"));
-        rolledBack(MEMBER, json(post(REQUESTS), direct()));
+        rolledBack(MEMBER, json(post(REQUESTS), callBody("{\"mode\":\"AUTO\"}")));
+        rolledBack(MEMBER, json(post(REQUESTS), callBody(direct())));
 
         assertQuiet(MEMBER, FIRST, SECOND, OTHER_MEMBER);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM call_requests", Integer.class)).isZero();
@@ -409,11 +410,11 @@ class RealtimeEventsIntegrationTest extends RealtimeTestSupport {
     }
 
     private long createAuto() throws Exception {
-        return ok(MEMBER, json(post(REQUESTS), "{\"mode\":\"AUTO\"}")).get("id").asLong();
+        return ok(MEMBER, json(post(REQUESTS), callBody("{\"mode\":\"AUTO\"}"))).get("id").asLong();
     }
 
     private long createDirect() throws Exception {
-        return ok(MEMBER, json(post(REQUESTS), direct())).get("id").asLong();
+        return ok(MEMBER, json(post(REQUESTS), callBody(direct()))).get("id").asLong();
     }
 
     private String direct() {
@@ -422,7 +423,7 @@ class RealtimeEventsIntegrationTest extends RealtimeTestSupport {
 
     private long createThread(ObjectNode body) throws Exception {
         body.put("trainerId", userId(FIRST));
-        return ok(MEMBER, json(post(THREADS), body.toString())).get("thread").get("id").asLong();
+        return ok(MEMBER, json(post(THREADS), withCredits(body).toString())).get("thread").get("id").asLong();
     }
 
     private long requestedThread() throws Exception {

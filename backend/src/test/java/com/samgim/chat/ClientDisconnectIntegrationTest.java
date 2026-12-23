@@ -10,7 +10,6 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 
-import com.samgim.common.Role;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,7 +58,7 @@ class ClientDisconnectIntegrationTest extends ChatTestSupport {
         for (int index = 0; index < 5; index++) {
             send(MEMBER, threadId, message("가".repeat(2000)));
         }
-        String token = tokens.issue(userId(MEMBER), Role.MEMBER).accessToken();
+        String token = accessToken(MEMBER);
         int start = output.length();
 
         // 조회가 잠금을 기다리는 동안 끊으면 응답은 반드시 끊긴 연결에 쓰게 된다.

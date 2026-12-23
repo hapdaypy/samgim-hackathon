@@ -3,6 +3,7 @@ package com.samgim;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -213,7 +214,8 @@ class StageOneIntegrationTest {
 
     @Test
     void meRejectsAValidTokenForAMissingUser() throws Exception {
-        assertError(perform(withToken(get(ME), tokens.issue(Long.MAX_VALUE, Role.MEMBER).accessToken())),
+        assertError(perform(withToken(get(ME), tokens.issue(Long.MAX_VALUE, Role.MEMBER, UUID.randomUUID(),
+                Instant.now().plusSeconds(60)).accessToken())),
                 401, "UNAUTHORIZED");
     }
 
@@ -297,16 +299,25 @@ class StageOneIntegrationTest {
     }
 
     private ResultActions login(String email, String password) throws Exception {
-        String request = mapper.createObjectNode().put("email", email).put("password", password).toString();
+        String role = email.trim().toLowerCase(Locale.ROOT).startsWith("trainer") ? "TRAINER" : "MEMBER";
+        String request = mapper.createObjectNode().put("email", email).put("password", password).put("role", role)
+                .toString();
         return perform(json(post(LOGIN), request));
     }
 
     private ResultActions memberRequest(MockHttpServletRequestBuilder request) throws Exception {
-        return perform(withToken(request, tokens.issue(userId(MEMBER), Role.MEMBER).accessToken()));
+        return perform(withToken(request, token(MEMBER, Role.MEMBER)));
     }
 
     private ResultActions trainerRequest(MockHttpServletRequestBuilder request) throws Exception {
-        return perform(withToken(request, tokens.issue(userId(OFFLINE_TRAINER), Role.TRAINER).accessToken()));
+        return perform(withToken(request, token(OFFLINE_TRAINER, Role.TRAINER)));
+    }
+
+    private String token(String email, Role role) {
+        UUID sessionId = UUID.randomUUID();
+        jdbc.update("INSERT INTO auth_sessions VALUES (?, ?, now(), now() + interval '1 day')",
+                sessionId, userId(email));
+        return tokens.issue(userId(email), role, sessionId, Instant.now().plusSeconds(86_400)).accessToken();
     }
 
     private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {

@@ -14,7 +14,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import com.samgim.common.Cursors;
-import com.samgim.common.Role;
 import com.samgim.inbox.InboxKind;
 import com.samgim.realtime.Connections;
 import com.samgim.realtime.EventExecutor;
@@ -81,6 +80,7 @@ class CallRequestIntegrationTest extends ApiTestSupport {
     @BeforeEach
     void reset() {
         clean();
+        freePrices();
         member = userId(MEMBER);
         other = userId(OTHER);
         first = userId(FIRST);
@@ -229,7 +229,8 @@ class CallRequestIntegrationTest extends ApiTestSupport {
                 """.formatted(second, analysis));
 
         assertThat(new ArrayList<>(created.propertyNames())).containsExactly("id", "mode", "status", "trainer",
-                "exercise", "message", "analysis", "callId", "requestedAt", "expiresAt", "readyExpiresAt");
+                "exercise", "message", "analysis", "callId", "requestedAt", "expiresAt", "readyExpiresAt",
+                "payment");
         assertThat(created.get("status").asString()).isEqualTo("WAITING");
         assertThat(created.get("trainer").get("name").asString()).isEqualTo("최코치");
         assertThat(created.get("analysis").get("overallLevel").asString()).isEqualTo("SLIGHT");
@@ -525,9 +526,7 @@ class CallRequestIntegrationTest extends ApiTestSupport {
     }
 
     private MockHttpServletRequestBuilder authorized(String email, String url) {
-        Role role = Role.valueOf(jdbc.queryForObject("SELECT role FROM users WHERE email = ?", String.class, email));
-        String token = tokens.issue(userId(email), role).accessToken();
-        return post(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        return post(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(email));
     }
 
     private void race(MockHttpServletRequestBuilder one, MockHttpServletRequestBuilder two) throws Exception {
@@ -557,7 +556,7 @@ class CallRequestIntegrationTest extends ApiTestSupport {
     }
 
     private ResultActions submit(String email, String body) throws Exception {
-        return as(email, json(post(REQUESTS), body));
+        return as(email, json(post(REQUESTS), callBody(body)));
     }
 
     private JsonNode create(String email, String body) throws Exception {

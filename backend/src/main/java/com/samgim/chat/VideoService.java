@@ -13,7 +13,10 @@ import com.samgim.common.NotFound;
 import com.samgim.common.Texts;
 import com.samgim.media.MediaStorage;
 import com.samgim.media.MediaUrls;
+import com.samgim.user.UserLocks;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -25,13 +28,19 @@ class VideoService {
     private final MediaStorage storage;
     private final MediaUrls urls;
 
-    VideoService(VideoRepository videos, MediaStorage storage, MediaUrls urls) {
+    private final UserLocks users;
+    private final TransactionTemplate transaction;
+
+    VideoService(VideoRepository videos, MediaStorage storage, MediaUrls urls, UserLocks users,
+                 PlatformTransactionManager transactionManager) {
+        this.users = users;
+        this.transaction = new TransactionTemplate(transactionManager);
         this.videos = videos;
         this.storage = storage;
         this.urls = urls;
     }
 
-    // 파일을 다루는 동안 DB 연결을 잡지 않도록 트랜잭션은 저장소의 save에만 둔다.
+    // 파일을 다루는 동안 DB 연결을 잡지 않도록 트랜잭션은 행을 저장할 때만 연다.
     Video upload(long memberId, MultipartFile file, Integer durationMs) {
         if (durationMs == null || durationMs < 1 || durationMs > MAX_DURATION_MS) {
             throw InvalidInput.field("durationMs", "영상 길이는 30초 이하여야 합니다.");
@@ -51,8 +60,11 @@ class VideoService {
         }
 
         try {
-            return videos.save(new Video(memberId, key, fileName(file.getOriginalFilename(), extension), contentType,
-                    durationMs, file.getSize(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
+            return transaction.execute(status -> {
+                users.requireExisting(memberId);
+                return videos.save(new Video(memberId, key, fileName(file.getOriginalFilename(), extension),
+                        contentType, durationMs, file.getSize(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
+            });
         } catch (RuntimeException | Error exception) {
             storage.deleteVideo(key);
             throw exception;

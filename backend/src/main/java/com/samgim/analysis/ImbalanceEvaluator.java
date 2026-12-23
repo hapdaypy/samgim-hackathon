@@ -25,10 +25,7 @@ class ImbalanceEvaluator {
             median = median.add(sorted.get(middle - 1)).divide(BigDecimal.TWO);
         }
 
-        var thresholds = switch (measurement.metric().unit()) {
-            case DEGREE -> properties.degree();
-            case PERCENT -> properties.percent();
-        };
+        var thresholds = properties.thresholds(measurement.metric().unit());
         BigDecimal magnitude = median.abs();
         Level level = Level.BALANCED;
         int affected = 0;
