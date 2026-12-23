@@ -124,6 +124,13 @@ class FeedbackThread {
         close(CloseReason.MEMBER_ENDED, now);
     }
 
+    void requireReviewable() {
+        requireStatus(status == ThreadStatus.CLOSED);
+        if (answersUsed == 0) {
+            throw conflict("ANSWER_REQUIRED", "답변을 받은 대화에만 리뷰를 남길 수 있습니다.");
+        }
+    }
+
     void requireMessageFrom(long senderId) {
         if (!status.isOpen()) {
             throw conflict("THREAD_ENDED", "끝난 대화입니다.");

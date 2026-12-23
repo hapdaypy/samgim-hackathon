@@ -11,6 +11,7 @@ import java.util.Optional;
 
 import com.samgim.common.TimeIdCursor;
 import com.samgim.media.MediaUrls;
+import com.samgim.review.Review;
 import com.samgim.trainer.TrainerSummary;
 import com.samgim.user.UserSummary;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,12 +22,14 @@ class CallReader {
     private static final String CALLS = """
             SELECT c.id, c.status, c.created_at, c.connected_at, c.ended_at, c.end_reason, r.analysis_id,
                    member.id AS member_id, member.name AS member_name,
-                   trainer.id AS trainer_id, trainer.name AS trainer_name, profile.photo_key
+                   trainer.id AS trainer_id, trainer.name AS trainer_name, profile.photo_key,
+            """ + Review.COLUMNS + """
             FROM calls c
             JOIN call_requests r ON r.id = c.call_request_id
             JOIN users member ON member.id = c.member_id
             JOIN users trainer ON trainer.id = c.trainer_id
             JOIN trainer_profiles profile ON profile.user_id = c.trainer_id
+            LEFT JOIN reviews review ON review.call_id = c.id
             """;
 
     private final JdbcClient jdbc;
@@ -77,7 +80,7 @@ class CallReader {
         String endReason = row.getString("end_reason");
         return new CallResponse(row.getLong("id"), CallStatusValue.valueOf(row.getString("status")), trainer, member,
                 row.getObject("analysis_id", Long.class), instant(row, "created_at"), connectedAt, endedAt, duration,
-                endReason == null ? null : EndReason.valueOf(endReason));
+                endReason == null ? null : EndReason.valueOf(endReason), Review.from(row));
     }
 
     private static Instant instant(ResultSet row, String column) throws SQLException {

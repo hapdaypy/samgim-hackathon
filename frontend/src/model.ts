@@ -32,6 +32,16 @@ export const clipSeconds = (clip?: Clip) => clip?.duration ?? 10.5
 // 영상과 관절선은 저장하지 않는다. 방금 측정한 결과에만 붙어 있다.
 export type Report = Analysis & { clip?: Clip; track?: PoseTrack; warnings?: string[] }
 
+/* ---------- 별점과 리뷰 ----------
+ * docs/api/07-review.md와 같아요. 별점(1~5)은 필수, 글은 선택이라 없으면 빈 문자열이에요. */
+export type Review = {rating:number;text:string}
+// review가 undefined면 서버가 아직 리뷰를 지원하지 않는 거예요. 아직 쓰지 않았으면 null이에요.
+const reviewSupported = (x:{review?:Review|null}) => isDemo||x.review!==undefined
+/** 답변을 한 번이라도 받고 끝난 대화에만 리뷰를 남길 수 있어요. */
+export const reviewable = (t:Thread) => t.status==='CLOSED'&&answers(t)>0&&reviewSupported(t)
+/** 연결됐다가 끝난 통화에만 리뷰를 남길 수 있어요. */
+export const callReviewable = (c:Coaching) => !c.failed&&reviewSupported(c)
+
 /* ---------- 피드백 대화 ----------
  * 상태와 필드 이름은 docs/api/03-feedback-chat.md와 같아요.
  * DRAFT만 화면에서 쓰는 값이에요. 코치를 골랐지만 첫 질문을 아직 보내지 않은 상태라 서버에는 없어요. */
@@ -42,7 +52,7 @@ export type CloseReason = 'LIMIT_REACHED'|'MEMBER_AGREED'|'MEMBER_ENDED'
 /** closeRequestedAt은 코치가 종료를 제안하고 답을 기다릴 때만 있어요.
  *  answersUsed와 preview는 메시지를 아직 불러오지 않은 서버 대화에서 써요.
  *  체험 모드에서는 member가 없으면 이 브라우저에서 체험 중인 회원의 대화예요. */
-export type Thread = {id:number; coach:number; member?:string; lastMessageAt:string; status:ThreadStatus; closeRequestedAt?:string; closeReason?:CloseReason; answerLimit:number; messages:Message[]; answersUsed?:number; preview?:{senderRole:'MEMBER'|'TRAINER';text:string}; messagesLoading?:boolean; messagesError?:string}
+export type Thread = {id:number; coach:number; member?:string; lastMessageAt:string; status:ThreadStatus; closeRequestedAt?:string; closeReason?:CloseReason; answerLimit:number; messages:Message[]; answersUsed?:number; preview?:{senderRole:'MEMBER'|'TRAINER';text:string}; messagesLoading?:boolean; messagesError?:string; review?:Review|null}
 export const threadLabel:Record<ThreadStatus,string> = {DRAFT:'작성 중',REQUESTED:'수락 대기',WAITING_ANSWER:'피드백 대기',ANSWERED:'답변 도착',CLOSED:'종료',DECLINED:'거절',CANCELED:'취소'}
 export const answers = (t:Thread) => t.answersUsed??t.messages.filter(m=>m.senderRole==='TRAINER').length
 export const answersLeft = (t:Thread) => Math.max(0,t.answerLimit-answers(t))
@@ -68,7 +78,7 @@ export type Matching = {sport:Exercise|'';result?:Analysis;coach?:number;tried:n
  *  result가 없고 analysisId만 있으면 화면이 GET /analyses/{id}로 불러와요. */
 export type ActiveCall = {id:number;coach:number;member?:string;result?:Report;analysisId?:number;connectedAt?:string}
 /** 끝난 통화. failed는 연결하지 못한 이유예요(지난 통화 목록에는 없어요). */
-export type Coaching = {id:number; coach:number; member?:string; duration:number; endedAt:string; failed?:string}
+export type Coaching = {id:number; coach:number; member?:string; duration:number; endedAt:string; failed?:string; review?:Review|null}
 
 /* ---------- 트레이너 요청함 ----------
  * 자동 매칭, 지정 요청, 피드백 요청을 같은 모양으로 다뤄요. 이름은 docs/api/04-call-request.md의 요청함과 같아요.

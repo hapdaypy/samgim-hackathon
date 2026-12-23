@@ -1,7 +1,7 @@
 // 영상 업로드, 대화, 메시지(F4). docs/api/03-feedback-chat.md
 // 초안(DRAFT)만 화면에 있고, 나머지는 서버 응답과 WebSocket 이벤트가 준 상태를 그대로 보여줘요.
 import { useEffect, useRef, useState } from 'react'
-import { allPages, ApiError, apiUrl, errorOf, expireSession, getToken, json, request } from './api'
+import { allPages, ApiError, apiUrl, errorOf, expireSession, getToken, json, request, saveReview, toReview } from './api'
 import type { MessageDto, Role, SentMessageDto, ThreadDto, UploadedVideoDto, VideoDto } from './api'
 import { useAccountState } from './account'
 import { realtime } from './realtime'
@@ -28,7 +28,8 @@ const isEnded = (t: ThreadDto) => t.status === 'CLOSED' || t.status === 'DECLINE
 function newer(previous: ThreadDto | undefined, next: ThreadDto) {
   if (!previous) return next
   const back = (isEnded(previous) && !isEnded(next)) || (next.status === 'REQUESTED' && previous.status !== 'REQUESTED') ||
-    next.answersUsed < previous.answersUsed || Date.parse(next.lastMessageAt) < Date.parse(previous.lastMessageAt)
+    next.answersUsed < previous.answersUsed || Date.parse(next.lastMessageAt) < Date.parse(previous.lastMessageAt) ||
+    (!!previous.review && (!next.review || Date.parse(next.review.updatedAt) < Date.parse(previous.review.updatedAt)))
   return back ? previous : next
 }
 /** id로 합쳐요. 서명 주소는 다시 받을 때마다 바뀌므로, 만료돼 새로 받는 영상(renew)이 아니면 처음 주소를 그대로 둬요. */
@@ -54,7 +55,7 @@ function toThread(dto: ThreadDto, log: Log | undefined): Thread {
   return {
     id: dto.id, coach: dto.trainer.id, member: dto.member.name, lastMessageAt: dto.lastMessageAt, status: dto.status,
     closeRequestedAt: dto.closeRequestedAt ?? undefined, closeReason: dto.closeReason ?? undefined,
-    answerLimit: dto.answerLimit, answersUsed: dto.answersUsed,
+    answerLimit: dto.answerLimit, answersUsed: dto.answersUsed, review: toReview(dto.review),
     preview: dto.lastMessage ? { senderRole: dto.lastMessage.senderRole, text: dto.lastMessage.text ?? '' } : undefined,
     messages: log ? toMessages(log.items) : [], messagesLoading: log?.loading, messagesError: log?.error || undefined,
   }
@@ -269,6 +270,7 @@ export function useChat({ userId, role }: Account): ChatPart {
     endThread: thread => post(thread, 'close'),
     proposeClose: thread => post(thread, 'close-request'),
     answerClose: (thread, agree) => post(thread, `close-request/${agree ? 'accept' : 'decline'}`),
+    reviewThread: (thread, review) => act(thread.id, async () => { putThreads([await saveReview<ThreadDto>(`/feedback-threads/${thread.id}`, review)]) }),
     loadThread: id => { if (id > 0) { setActionError(''); void fetchMessages(id) } },
     reloadVideo: (threadId, videoId) => {
       const video = latest.current.logs[threadId]?.items.find(m => m.video?.id === videoId)?.video

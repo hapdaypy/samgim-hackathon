@@ -71,7 +71,8 @@ class CallIntegrationTest extends RealtimeTestSupport {
 
         var created = memberSocket.await(UPDATED);
         assertThat(created.propertyNames()).containsExactly("id", "status", "trainer", "member", "analysisId",
-                "createdAt", "connectedAt", "endedAt", "durationSeconds", "endReason");
+                "createdAt", "connectedAt", "endedAt", "durationSeconds", "endReason",
+                "review");
         assertThat(created.get("status").asString()).isEqualTo("CONNECTING");
         assertThat(created.get("analysisId").asLong()).isEqualTo(analysis);
         assertThat(trainerSocket.await(UPDATED)).isEqualTo(created);

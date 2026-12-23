@@ -94,8 +94,14 @@ export type TrainerSummary = { id: number; name: string; photoUrl: string | null
 export type MemberSummary = { id: number; name: string }
 export type AnalysisRef = { id: number; exercise: Exercise; overallLevel: Level }
 
+// 리뷰를 지원하지 않는 서버의 응답에는 review가 없다(docs/api/07-review.md).
+export type ReviewDto = { rating: number; text: string | null; createdAt: string; updatedAt: string }
+export const toReview = (review: ReviewDto | null | undefined) => review && { rating: review.rating, text: review.text ?? '' }
+export const saveReview = <T>(path: string, { rating, text }: { rating: number; text: string }) =>
+  request<T>(`${path}/review`, { ...json('PUT', { rating, text: text || null }), messages: { ANSWER_REQUIRED: '답변을 받은 대화에만 리뷰를 남길 수 있어요.' } })
+
 export type ThreadStatusDto = 'REQUESTED' | 'WAITING_ANSWER' | 'ANSWERED' | 'CLOSED' | 'DECLINED' | 'CANCELED'
-export type ThreadDto = { id: number; trainer: TrainerSummary; member: MemberSummary; status: ThreadStatusDto; answerLimit: number; answersUsed: number; closeRequestedAt: string | null; closeReason: 'LIMIT_REACHED' | 'MEMBER_AGREED' | 'MEMBER_ENDED' | null; lastMessage: { senderRole: Role; text: string | null } | null; lastMessageAt: string; createdAt: string }
+export type ThreadDto = { id: number; trainer: TrainerSummary; member: MemberSummary; status: ThreadStatusDto; answerLimit: number; answersUsed: number; closeRequestedAt: string | null; closeReason: 'LIMIT_REACHED' | 'MEMBER_AGREED' | 'MEMBER_ENDED' | null; lastMessage: { senderRole: Role; text: string | null } | null; lastMessageAt: string; createdAt: string; review?: ReviewDto | null }
 export type VideoDto = { id: number; fileName: string; durationMs: number; url: string; urlExpiresAt: string }
 export type MessageDto = { id: number; senderRole: Role; text: string | null; video: VideoDto | null; analysis: AnalysisRef | null; target: { videoId: number; timeMs: number } | null; createdAt: string }
 export type SentMessageDto = { message: MessageDto; thread: ThreadDto }
@@ -105,5 +111,5 @@ export type CallRequestStatus = 'WAITING' | 'TRAINER_READY' | 'ACCEPTED' | 'DECL
 export type CallRequestDto = { id: number; mode: 'AUTO' | 'DIRECT'; status: CallRequestStatus; trainer: TrainerSummary | null; exercise: Exercise | null; message: string | null; analysis: AnalysisRef | null; callId: number | null; requestedAt: string; expiresAt: string; readyExpiresAt: string | null }
 export type RequestKind = 'AUTO_CALL' | 'DIRECT_CALL' | 'FEEDBACK'
 export type RequestItemDto = { kind: RequestKind; id: number; member: MemberSummary; status: 'NEW' | 'READY' | 'ACCEPTED' | 'DECLINED'; text: string | null; analysis: AnalysisRef | null; video: { id: number; fileName: string } | null; answerLimit: number | null; callId: number | null; requestedAt: string; expiresAt: string | null }
-export type CallDto = { id: number; status: 'CONNECTING' | 'IN_PROGRESS' | 'ENDED' | 'FAILED'; trainer: TrainerSummary; member: MemberSummary; analysisId: number | null; createdAt: string; connectedAt: string | null; endedAt: string | null; durationSeconds: number; endReason: 'MEMBER_ENDED' | 'TRAINER_ENDED' | 'CONNECT_TIMEOUT' | 'PEER_LEFT' | null }
+export type CallDto = { id: number; status: 'CONNECTING' | 'IN_PROGRESS' | 'ENDED' | 'FAILED'; trainer: TrainerSummary; member: MemberSummary; analysisId: number | null; createdAt: string; connectedAt: string | null; endedAt: string | null; durationSeconds: number; endReason: 'MEMBER_ENDED' | 'TRAINER_ENDED' | 'CONNECT_TIMEOUT' | 'PEER_LEFT' | null; review?: ReviewDto | null }
 export type IceServersDto = { iceServers: { urls: string[]; username: string | null; credential: string | null }[]; expiresAt: string }

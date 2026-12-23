@@ -18,6 +18,7 @@
 | C | [통화 요청·요청함·WebSocket](04-call-request.md) | [04](../api/04-call-request.md) | 완료 |
 | D | [영상통화](05-call.md) | [05](../api/05-call.md) | 완료 |
 | F | [프론트 연결](07-frontend-connect.md) | 전체 | 완료(측정 기준값 확인은 영상 필요) |
+| G | [별점과 리뷰](08-review.md) | [07](../api/07-review.md) | 완료 |
 
 ### 병렬 진행
 
