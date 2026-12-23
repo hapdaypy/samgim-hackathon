@@ -92,6 +92,13 @@ async function show(video:HTMLVideoElement,time:number,signal:AbortSignal) {
   if(Math.abs(video.currentTime-time)>.001)await waitFor(video,'seeked',signal,()=>{video.currentTime=time})
   if(video.readyState<2)await waitFor(video,'loadeddata',signal)
 }
+/** 다음에 화면에 나올 장면의 실제 시각. 브라우저가 알려 주지 않으면 undefined. */
+function nextFrameTime(video:HTMLVideoElement) {
+  return new Promise<number|undefined>(resolve=>{
+    const id=video.requestVideoFrameCallback((_,frame)=>{window.clearTimeout(timer);resolve(frame.mediaTime)})
+    const timer=window.setTimeout(()=>{video.cancelVideoFrameCallback(id);resolve(undefined)},150)
+  })
+}
 
 /** 좌우 확인 단계에 보여줄 첫 장면과 두 어깨(벤치프레스는 두 손목)의 위치(0~1). */
 export type FirstPose = { image:string; aspectRatio:number; left:{x:number;y:number}; right:{x:number;y:number} }
@@ -155,18 +162,27 @@ export async function readPoses(url:string,exercise:Exercise,mirrored:boolean,pr
     const video=await openVideo(url,signal)
     try {
       const {canvas,ctx}=canvasFor(video), count=Math.ceil(video.duration*sampleRate)
+      // 영상을 어느 시점으로 옮기면 그보다 조금 앞선 장면이 나와요. 관절선이 늦지 않게 장면의 실제 시각을 남겨요.
+      const shownAt=new Map<number,number>()
+      let missed='requestVideoFrameCallback' in video?0:Infinity
       for(let i=0;i<count;i++){
         signal.throwIfAborted()
-        await show(video,i/sampleRate,signal)
+        const time=i/sampleRate, timeMs=Math.round(time*1000)
+        // 화면을 가려 두면 장면 시각이 오지 않아요. 세 번 이어서 안 오면 더 기다리지 않아요.
+        const shown=i>0&&missed<3?nextFrameTime(video):undefined
+        await show(video,time,signal)
+        const at=await shown
+        if(shown)missed=at===undefined?missed+1:0
+        if(at!==undefined)shownAt.set(timeMs,at)
         ctx.drawImage(video,0,0,canvas.width,canvas.height)
-        reader.read(canvas,i,Math.round(i*1000/sampleRate))
+        reader.read(canvas,i,timeMs)
         if(i%4===0||i===count-1){
           progress({percent:Math.round(100*(i+1)/count),label:'영상에서 관절을 찾는 중'})
           await new Promise<void>(resolve=>window.setTimeout(resolve,0))
         }
       }
       const frames=reader.frames()
-      const track:PoseTrack={duration:video.duration,frames:frames.flatMap(f=>f.landmarks?[{time:f.timeMs/1000,points:mirrored?swapSides(f.landmarks):f.landmarks}]:[])}
+      const track:PoseTrack={duration:video.duration,frames:frames.flatMap(f=>f.landmarks?[{time:shownAt.get(f.timeMs)??f.timeMs/1000,points:mirrored?swapSides(f.landmarks):f.landmarks}]:[])}
       return {frames,track,width:video.videoWidth,height:video.videoHeight}
     } finally {release(video)}
   } finally {reader.close()}
