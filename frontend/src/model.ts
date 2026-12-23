@@ -14,9 +14,11 @@ export type CallStatusOfCoach = 'AVAILABLE'|'BUSY'|'OFFLINE'
 export type Coach = { name:string; specialties:Exercise[]; certification:string; callPrice:number|null; callStatus:CallStatusOfCoach; bio:string; photoUrl?:string; feedbackPrice:number|null; feedbackAnswerLimit:number; lock?:Lock; approval?:Approval }
 /** 요청할 때 쓸 크레딧. 1크레딧은 1원이라 가격이 곧 크레딧이에요. */
 export const creditCost = (price:number|null) => price??0
+/** 가격을 정하지 않은 트레이너에게는 요청할 수 없어요. */
+export const priceMissing = (price:number|null) => price===null
 export const creditText = (credits:number) => `${credits.toLocaleString('ko-KR')}크레딧`
-/** 요청에 쓴 크레딧. payer는 낸 회원 계정, earnedAt은 트레이너에게 쌓인 때예요. 크레딧은 아직 서버에 연결하지 않았어요. */
-export type Payment = {cost?:number;payer?:string;paidAt?:string;earnedAt?:string}
+/** 요청에 쓴 크레딧. 무료면 없어요. */
+export type Payment = {cost?:number}
 /** 크레딧 기록 한 줄. HELD는 아직 트레이너에게 가지 않은 크레딧이고, REFUNDED는 회원이 돌려받은 크레딧이에요. */
 export type CreditEntry = {id:string;at:string;kind:'CHARGE'|'CALL'|'CHAT';credits:number;state:'DONE'|'HELD'|'REFUNDED';coach?:number;member?:string}
 export const callStatusNames:Record<CallStatusOfCoach,string> = {AVAILABLE:'온라인',BUSY:'통화 중',OFFLINE:'오프라인'}
@@ -84,7 +86,7 @@ export type Matching = {sport:Exercise|'';result?:Analysis;coach?:number;tried:n
  *  result가 없고 analysisId만 있으면 화면이 GET /analyses/{id}로 불러와요. */
 export type ActiveCall = {id:number;coach:number;member?:string;result?:Report;analysisId?:number;connectedAt?:string}
 /** 끝난 통화. failed는 연결하지 못한 이유예요(지난 통화 목록에는 없어요). */
-export type Coaching = {id:number; coach:number; member?:string; duration:number; endedAt:string; failed?:string; review?:Review|null; payer?:string}
+export type Coaching = {id:number; coach:number; member?:string; duration:number; endedAt:string; failed?:string; review?:Review|null}
 
 /* ---------- 트레이너 요청함 ----------
  * 자동 매칭, 지정 요청, 피드백 요청을 같은 모양으로 다뤄요. 이름은 docs/api/04-call-request.md의 요청함과 같아요.

@@ -25,14 +25,14 @@ pnpm build
 - 상태와 필드 이름은 [`docs/api`](../docs/api/README.md)의 명세를 따릅니다.
 - 서버 주소는 `VITE_API_BASE_URL`로 바꿉니다. 없으면 개발 중에는 `http://localhost:8080/api/v1`, 빌드한 화면은 같은 주소의 `/api/v1`을 씁니다.
 - 화면은 `src/store.ts`의 `Store`만 쓰고, 서버와 주고받는 코드는 `src/server/`에 있습니다.
-- 로그인 토큰은 `sessionStorage`(`formmate.session`)에 둡니다.
+- 로그인 토큰은 `localStorage`(`formmate.session`)에 두고, 만료되면 자동으로 갱신합니다. 같은 브라우저의 탭은 로그인을 함께 쓰므로 회원과 트레이너를 동시에 확인하려면 다른 브라우저나 시크릿 창을 씁니다.
+- 크레딧 충전은 서버의 `CREDIT_TEST_CHARGE_ENABLED`가 `true`일 때만 됩니다.
 - `src/measure.js`는 `prototype/measure.js`의 복사본입니다. 한쪽을 고치면 다른 쪽도 같이 고칩니다. 두 파일이 다르면 테스트가 실패합니다.
 
 ## 아직 안 된 것
 
-- 새 서버 규칙에 맞추기: 로그인에 `role`, 채팅·통화 요청에 `credits`를 보내야 합니다. 맞추기 전에는 지금 `backend/`에 로그인할 수 없습니다.
 - 회원가입, 카카오 로그인, 관리자 로그인 화면
-- 크레딧(`src/credit.tsx`), 관리자(`src/admin.tsx`), 신고(`src/support.tsx`), 트레이너 승인(`src/approval.tsx`): 화면만 있고 서버에 연결하지 않아 보이지 않습니다.
+- 관리자(`src/admin.tsx`), 신고(`src/support.tsx`): 화면만 있고 서버에 연결하지 않아 보이지 않습니다.
 - 통화가 끊겼을 때 다시 연결하기(ICE restart)
 - 메시지 전송에 쓰는 `crypto.randomUUID()`는 `localhost`나 HTTPS에서만 동작합니다. 배포는 HTTPS로 합니다.
 - 실제 측정 기준값 확인: [측정 확인 결과](../docs/plan/measure-check.md)

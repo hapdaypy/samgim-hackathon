@@ -1,13 +1,13 @@
 // 서버와의 WebSocket 연결 하나(docs/api/04-call-request.md의 WebSocket).
 // 끊긴 동안의 이벤트는 다시 오지 않으므로 onReady에서 목록을 새로 불러와야 한다.
-import { baseUrl } from './api'
+import { baseUrl, getSession, renewSession } from './api'
+import type { Session } from './api'
 
 export type Realtime = {
-  start(getToken: () => string | null): void
+  start(): void
   stop(): void
   on<T>(type: string, handler: (data: T) => void): () => void
   onReady(handler: () => void): () => void
-  onUnauthorized(handler: () => void): () => void
   send(type: string, data: unknown): boolean
 }
 
@@ -16,7 +16,7 @@ const delays = [1000, 2000, 4000, 8000, 15000]
 
 type Handler = (data: any) => void
 
-let getToken: (() => string | null) | undefined
+let started = false
 let socket: WebSocket | undefined
 let ready = false
 let attempt = 0
@@ -24,7 +24,6 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 const handlers = new Map<string, Set<Handler>>()
 const readyHandlers = new Set<Handler>()
-const unauthorizedHandlers = new Set<Handler>()
 
 function subscribe(set: Set<Handler>, handler: Handler) {
   // 같은 함수를 두 번 등록해도 따로 해제할 수 있게 감싼다.
@@ -54,14 +53,21 @@ function retry() {
   timer = setTimeout(connect, delay * (.8 + Math.random() * .4))
 }
 
+/** 4401이면 토큰을 갱신하고 다시 연결한다. 로그인이 끝났으면 멈춘다. */
+function recover(sent: Session) {
+  renewSession(sent).then(
+    session => { if (!started || socket) return; if (session) retry(); else stop() },
+    () => { if (started && !socket) retry() })
+}
+
 function connect() {
   clearTimeout(timer)
   timer = undefined
-  const token = getToken?.()
-  if (!token) return retry()
+  const session = getSession()
+  if (!session) return retry()
   const current = new WebSocket(address())
   socket = current
-  current.onopen = () => current.send(JSON.stringify({ type: 'AUTH', data: { accessToken: token } }))
+  current.onopen = () => current.send(JSON.stringify({ type: 'AUTH', data: { accessToken: session.accessToken } }))
   current.onmessage = event => {
     let message: { type?: unknown; data?: unknown }
     try {
@@ -81,31 +87,26 @@ function connect() {
   current.onclose = event => {
     socket = undefined
     ready = false
-    if (event.code === UNAUTHORIZED) {
-      stop()
-      emit(unauthorizedHandlers)
-    } else {
-      retry()
-    }
+    if (event.code === UNAUTHORIZED) recover(session)
+    else retry()
   }
 }
 
 /** 기다리는 중이면 바로 다시 연결한다. */
 function reconnectNow() {
-  if (getToken && !socket && document.visibilityState === 'visible') connect()
+  if (started && !socket && document.visibilityState === 'visible') connect()
 }
 
-function start(token: () => string | null) {
-  const started = getToken !== undefined
-  getToken = token
+function start() {
   if (started) return
+  started = true
   window.addEventListener('online', reconnectNow)
   document.addEventListener('visibilitychange', reconnectNow)
   connect()
 }
 
 function stop() {
-  getToken = undefined
+  started = false
   ready = false
   attempt = 0
   clearTimeout(timer)
@@ -128,7 +129,6 @@ export const realtime: Realtime = {
     return subscribe(set, handler)
   },
   onReady: handler => subscribe(readyHandlers, handler),
-  onUnauthorized: handler => subscribe(unauthorizedHandlers, handler),
   send(type, data) {
     if (!ready || socket?.readyState !== WebSocket.OPEN) return false
     socket.send(JSON.stringify({ type, data }))

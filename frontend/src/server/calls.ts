@@ -8,7 +8,7 @@ import type { CallRequest, CallStatusOfCoach, Coaching, TrainerRequest } from '.
 import type { CallStore } from '../store'
 import { errorText } from '../use-action'
 import { useAccountState } from './account'
-import { ApiError, allPages, apiUrl, expireSession, getToken, json, request, saveReview, toReview } from './api'
+import { ApiError, allPages, apiUrl, getToken, json, request, saveReview, toReview } from './api'
 import type { CallDto, CallRequestDto, RequestItemDto, RequestKind } from './api'
 import type { Account } from './chat'
 import { realtime } from './realtime'
@@ -57,6 +57,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
   const mark = (key: string) => touched.current.set(key, ++sequence.current)
   const stale = (key: string, since?: number) => since !== undefined && (touched.current.get(key) ?? 0) > since
   // closed: 이 화면에서 닫은 통화. held: 화면이 실패 이유를 보여주는 동안 닫지 않는 통화.
+  const requestIds = useRef(new Map<string, string>())
   const closed = useRef(new Set<number>()), finished = useRef(new Set<number>()), held = useRef(new Set<number>()), reasons = useRef(new Map<number, string>())
 
   const coaching = (call: CallDto): Coaching => ({
@@ -159,7 +160,6 @@ export function useCalls({ userId, role }: Account): CallsPart {
     if (userId === undefined) return
     const offs = [
       realtime.onReady(() => void reload()),
-      realtime.onUnauthorized(() => expireSession()),
       realtime.on<CallRequestDto>('CALL_REQUEST_UPDATED', dto => { applyRequest(dto); probe(dto.callId) }),
       realtime.on<RequestItemDto>('REQUEST_CREATED', item => {
         applyItem(item)
@@ -174,7 +174,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
       realtime.on<CallDto>('CALL_UPDATED', applyCall),
       realtime.on<{ trainerId: number; callStatus: CallStatusOfCoach }>('TRAINER_STATUS_CHANGED', e => applyTrainerStatus(e.trainerId, e.callStatus)),
     ]
-    realtime.start(getToken)
+    realtime.start()
     void reload()
     return () => { offs.forEach(off => off()); realtime.stop() }
     // 처리 함수는 계정이 같으면 같은 상태를 바꿔요.
@@ -203,6 +203,15 @@ export function useCalls({ userId, role }: Account): CallsPart {
     }
   }
 
+  /** 보낼 내용마다 clientRequestId 하나. 응답을 못 받아 다시 보내도 크레딧이 두 번 빠지지 않아요. */
+  async function createRequest(content: object) {
+    const key = JSON.stringify([userId, content]), clientRequestId = requestIds.current.get(key) ?? crypto.randomUUID()
+    requestIds.current.set(key, clientRequestId)
+    const dto = await request<CallRequestDto>('/call-requests', json('POST', { ...content, clientRequestId }))
+    requestIds.current.delete(key)
+    return dto
+  }
+
   async function leaveMatching() {
     const { matching, mine } = current.current
     if (!matching) return
@@ -228,7 +237,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
     return {
       id: dto.id, mode: dto.mode, coach: dto.trainer?.id ?? -1, at: dto.requestedAt, text: dto.message ?? '', status: dto.status,
       expiresAt: Date.parse(dto.expiresAt), readyUntil: dto.readyExpiresAt ? Date.parse(dto.readyExpiresAt) : undefined,
-      callId: dto.callId ?? undefined, hushed: state.hushed.includes(dto.id),
+      callId: dto.callId ?? undefined, hushed: state.hushed.includes(dto.id), cost: dto.payment?.credits,
     }
   }
 
@@ -260,16 +269,16 @@ export function useCalls({ userId, role }: Account): CallsPart {
     trainerHistory: trainer ? history : [],
     callsError: state.error,
 
-    async submitCall({ coach, sport, text, result }) {
-      const body = { analysisId: result?.id ?? null, message: text || null }
+    async submitCall({ coach, sport, text, result, credits }) {
+      const body = { analysisId: result?.id ?? null, message: text || null, credits }
       const since = sequence.current
       if (coach !== undefined) {
-        const dto = await refreshing(request<CallRequestDto>('/call-requests', json('POST', { mode: 'DIRECT', trainerId: coach, ...body })))
+        const dto = await refreshing(createRequest({ mode: 'DIRECT', trainerId: coach, ...body }))
         applyRequest(dto, since)
         return
       }
       try {
-        const dto = await request<CallRequestDto>('/call-requests', json('POST', { mode: 'AUTO', exercise: sport || null, ...body }))
+        const dto = await createRequest({ mode: 'AUTO', exercise: sport || null, ...body })
         openMatching(dto, sport, result)
         probe(dto.callId)
       } catch (error) {

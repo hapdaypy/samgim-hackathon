@@ -5,7 +5,7 @@ import type { AdminStore, SupportStore } from './admin-model'
 import type { Earnings, Wallet } from './credit'
 import type { AnalysisSummary } from './imbalance'
 
-export type SignInValues = { email: string; password: string }
+export type SignInValues = { email: string; password: string; role: 'MEMBER' | 'TRAINER' }
 export type MessageDraft = { text: string; clip?: Clip; result?: Report }
 /** 영상을 올리는 동안 진행률(0~100)을 알리고, signal로 취소해요. */
 export type SendOptions = { onProgress?: (percent: number) => void; signal?: AbortSignal }
@@ -82,8 +82,8 @@ export type CallStore = {
   /** 트레이너의 지난 통화 */
   trainerHistory: Coaching[]
   callsError: string
-  /** coach가 있으면 지정 요청, 없으면 바로 매칭(matching이 채워져요). */
-  submitCall(values: AutoMatch & { coach?: number }): Promise<void>
+  /** credits는 화면에 보여준 금액이에요. 바로 매칭이면 최대 금액이에요. coach가 있으면 지정 요청, 없으면 바로 매칭(matching이 채워져요). */
+  submitCall(values: AutoMatch & { coach?: number; credits: number }): Promise<void>
   cancelCall(request: CallRequest): Promise<void>
   /** 회원이 '지금 가능'에 응해요. call이 채워져요. */
   startCall(request: CallRequest): Promise<void>
@@ -100,6 +100,6 @@ export type CallStore = {
   /** 요청함의 수락·거절. 통화가 시작되면 call이 채워져요. */
   answerRequest(request: TrainerRequest, accept: boolean): Promise<void>
 }
-/** admin은 관리자 화면, support는 신고를 보내는 동작, wallet은 로그인한 회원의 크레딧, earnings는 트레이너가 모은 크레딧이에요. 화면만 있고 아직 서버에 연결하지 않아서 비어 있어요. */
+/** wallet은 로그인한 회원의 크레딧, earnings는 트레이너가 모은 크레딧이고 불러오기 전에는 비어 있어요. admin(관리자 화면)과 support(신고 보내기)는 화면만 있고 아직 서버에 연결하지 않아서 비어 있어요. */
 export type Store = SessionStore & AccountStore & ChatStore & CallStore & { admin?: AdminStore; support?: SupportStore; wallet?: Wallet; earnings?: Earnings }
 export type { Message }
