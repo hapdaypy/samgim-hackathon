@@ -40,6 +40,8 @@ FormMate는 **측정 → 코칭 연결 → 피드백**을 한 서비스 안에�
 
 ## 시연 영상
 
+미리보기는 빠르게 재생됩니다. 화면을 누르면 원본 영상을 내려받을 수 있습니다.
+
 ### 실시간 영상 코칭
 
 스쿼트 측정 결과를 코치에게 공유합니다. 코치는 영상통화로 동작을 보면서 어느 쪽 어깨가 먼저 내려가는지 알려줍니다.
@@ -47,8 +49,8 @@ FormMate는 **측정 → 코칭 연결 → 피드백**을 한 서비스 안에�
 <table align="center">
 <tr><th width="330">사용자</th><th width="330">코치</th></tr>
 <tr>
-<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-user.mp4"><img src="docs/assets/demos/live-user.gif" alt="실시간 영상 코칭 사용자 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-user.mp4">전체 영상 · 28초</a></td>
-<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-coach.mp4"><img src="docs/assets/demos/live-coach.gif" alt="실시간 영상 코칭 코치 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-coach.mp4">전체 영상 · 24초</a></td>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/live-user.mp4"><img src="docs/assets/demos/live-user.gif" alt="실시간 영상 코칭 사용자 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/live-user.mp4">MP4 다운로드 · 28초</a></td>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/live-coach.mp4"><img src="docs/assets/demos/live-coach.gif" alt="실시간 영상 코칭 코치 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/live-coach.mp4">MP4 다운로드 · 24초</a></td>
 </tr>
 </table>
 
@@ -59,8 +61,8 @@ FormMate는 **측정 → 코칭 연결 → 피드백**을 한 서비스 안에�
 <table align="center">
 <tr><th width="330">사용자</th><th width="330">코치</th></tr>
 <tr>
-<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-user.mp4"><img src="docs/assets/demos/chat-user.gif" alt="영상 피드백 채팅 사용자 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-user.mp4">전체 영상 · 19초</a></td>
-<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-coach.mp4"><img src="docs/assets/demos/chat-coach.gif" alt="영상 피드백 채팅 코치 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-coach.mp4">전체 영상 · 17초</a></td>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/chat-user.mp4"><img src="docs/assets/demos/chat-user.gif" alt="영상 피드백 채팅 사용자 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/chat-user.mp4">MP4 다운로드 · 19초</a></td>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/chat-coach.mp4"><img src="docs/assets/demos/chat-coach.gif" alt="영상 피드백 채팅 코치 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/chat-coach.mp4">MP4 다운로드 · 17초</a></td>
 </tr>
 </table>
 
@@ -69,7 +71,7 @@ FormMate는 **측정 → 코칭 연결 → 피드백**을 한 서비스 안에�
 카카오로 로그인한 뒤 테스트 결제로 크레딧을 충전합니다. 코칭이 끝나면 마이페이지에서 사용 내역과 잔액을 확인할 수 있습니다.
 
 <p align="center">
-<a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/credits.mp4"><img src="docs/assets/demos/credits.gif" alt="사용자의 카카오 로그인, 테스트 충전, 영상 코칭과 사용 내역 확인" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/credits.mp4">전체 영상 · 51초</a>
+<a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/credits.mp4"><img src="docs/assets/demos/credits.gif" alt="사용자의 카카오 로그인, 테스트 충전, 영상 코칭과 사용 내역 확인" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/raw/refs/heads/main/docs/assets/demos/credits.mp4">MP4 다운로드 · 51초</a>
 </p>
 
 <details>
