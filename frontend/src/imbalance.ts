@@ -12,7 +12,9 @@ export type Pain = { part: PainPart; level: number; timing: PainTiming }
 export type RepValue = { timeMs: number; value: number }
 export type AnalysisRequest = { exercise: Exercise; analyzerVersion: string; pain?: Pain | null; measurements: { metric: Metric; phase: Phase; reps: RepValue[] }[] }
 export type Measurement = { metric: Metric; phase: Phase; value: number; unit: Unit; level: Level; direction: Direction | null; affectedReps: number; timeMs: number }
-export type Analysis = { id: number; exercise: Exercise; repCount: number; overallLevel: Level; pain: Pain | null; measurements: Measurement[]; feedback: { source: 'LLM' | 'TEMPLATE'; summary: string; tips: string[] }; createdAt: string }
+/** 잘한 점부터 보조 운동까지는 없으면 null이다. 비교는 트레이너에게 항상 null이다. */
+export type Feedback = { source: 'LLM' | 'TEMPLATE'; summary: string; tips: string[]; good?: string | null; focus?: { metric: Metric; phase: Phase; text: string } | null; comparison?: { analysisId: number; createdAt: string; text: string } | null; accessory?: { code: string; name: string; how: string } | null }
+export type Analysis = { id: number; exercise: Exercise; repCount: number; overallLevel: Level; pain: Pain | null; measurements: Measurement[]; feedback: Feedback; notices?: { code: string; text: string }[]; createdAt: string }
 export type Issue = Pick<Measurement, 'metric' | 'phase' | 'level' | 'direction'>
 export type AnalysisSummary = Pick<Analysis, 'id' | 'exercise' | 'repCount' | 'overallLevel' | 'pain' | 'createdAt'> & { issues: Issue[] }
 
