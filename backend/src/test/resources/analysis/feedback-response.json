@@ -1,0 +1,29 @@
+{
+  "analyzerVersion": "1.1",
+  "startTilt": { "shoulder": -6.4, "pelvis": 1.2 },
+  "depths": [62, 60, 48],
+  "feedback": {
+    "source": "LLM",
+    "summary": "가장 내려갔을 때 골반 오른쪽이 서 있을 때보다 약간 더 내려갔어요. 골반이 서 있을 때보다 오른쪽으로 약간 더 쏠렸어요.",
+    "good": "세 번 모두 어깨 기울기가 시작 자세와 비슷하게 유지됐어요.",
+    "focus": {
+      "metric": "PELVIS_TILT",
+      "phase": "BOTTOM",
+      "text": "골반이 고르게 내려가면 양발에 체중을 나눠 싣는 느낌을 찾기 쉬워서 먼저 보면 좋아요."
+    },
+    "tips": ["양발에 체중이 고르게 실리는지 느끼며 내려가 보세요.", "매번 같은 깊이까지 내려가 보세요."],
+    "comparison": {
+      "analysisId": 480,
+      "createdAt": "2026-12-16T05:00:00Z",
+      "text": "지난번보다 골반 쏠림이 줄었어요."
+    },
+    "accessory": {
+      "code": "SPLIT_SQUAT",
+      "name": "스플릿 스쿼트",
+      "how": "한 발을 앞에 두고 천천히 내려갔다 올라와요. 양쪽을 같은 횟수로 해요."
+    }
+  },
+  "notices": [
+    { "code": "START_TILT", "text": "서 있을 때도 어깨 왼쪽이 낮아 보여요. 카메라가 수평이었는지 확인해 보세요." }
+  ]
+}

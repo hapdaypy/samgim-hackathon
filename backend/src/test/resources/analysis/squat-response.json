@@ -1,6 +1,7 @@
 {
   "id": 501,
   "exercise": "SQUAT",
+  "analyzerVersion": "1.1",
   "repCount": 3,
   "overallLevel": "SLIGHT",
   "pain": { "part": "KNEE", "level": 4, "timing": "DURING" },
@@ -19,5 +20,8 @@
     "summary": "가장 낮은 자세에서 골반이 오른쪽으로 기울고 오른쪽으로 쏠리는 모습이 보였어요.",
     "tips": ["내려갈 때 양발에 체중이 고르게 실리는지 느껴 보세요.", "무게를 낮추고 천천히 내려가며 골반 높이를 확인해 보세요."]
   },
+  "startTilt": null,
+  "depths": null,
+  "notices": [],
   "createdAt": "2026-12-23T05:00:00Z"
 }

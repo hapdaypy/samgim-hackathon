@@ -2,6 +2,7 @@ package com.samgim.trainer;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -17,6 +18,7 @@ import com.samgim.common.NotFound;
 import com.samgim.media.MediaStorage;
 import com.samgim.media.MediaUrls;
 import com.samgim.media.PhotoSanitizer;
+import com.samgim.user.UserLocks;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -43,9 +45,12 @@ class TrainerService {
     private final MediaUrls urls;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
+    private final UserLocks users;
 
     TrainerService(TrainerRepository trainers, CallStatusResolver callStatuses, MediaStorage storage, MediaUrls urls,
-                   PlatformTransactionManager transactionManager, ApplicationEventPublisher events) {
+                   PlatformTransactionManager transactionManager, ApplicationEventPublisher events,
+                   UserLocks users) {
+        this.users = users;
         this.trainers = trainers;
         this.callStatuses = callStatuses;
         this.storage = storage;
@@ -57,8 +62,8 @@ class TrainerService {
 
     CursorPage<TrainerResponse> list(Exercise exercise, CallStatus callStatus, Integer maxCallPrice,
                                      Integer size, String cursor) {
-        if (maxCallPrice != null && maxCallPrice < 1) {
-            throw InvalidInput.field("maxCallPrice", "가격은 1 이상이어야 합니다.");
+        if (maxCallPrice != null && maxCallPrice < 0) {
+            throw InvalidInput.field("maxCallPrice", "가격은 0 이상이어야 합니다.");
         }
         int limit = Cursors.resolveSize(size);
         long afterId = cursor == null ? 0 : IdCursor.decode(cursor);
@@ -69,7 +74,7 @@ class TrainerService {
                 callStatus == null || callStatus == CallStatus.AVAILABLE,
                 callStatus == null || callStatus == CallStatus.OFFLINE,
                 nonEmpty(statuses.busy()), nonEmpty(statuses.online()), exercise, maxCallPrice,
-                PageRequest.of(0, limit + 1));
+                Instant.now(), PageRequest.of(0, limit + 1));
         if (profiles.isEmpty()) {
             return new CursorPage<>(List.of(), null);
         }
@@ -90,21 +95,20 @@ class TrainerService {
     }
 
     TrainerResponse detail(long trainerId) {
-        return toResponse(findTrainer(trainerId), specialtiesOf(trainerId), callStatuses.snapshot());
+        var profile = trainers.findVisible(trainerId, Instant.now()).orElseThrow(NotFound::create);
+        return toResponse(profile, specialtiesOf(trainerId), callStatuses.snapshot());
     }
 
     MyTrainerResponse me(long trainerId) {
         var profile = findTrainer(trainerId);
-        return MyTrainerResponse.of(toResponse(profile, specialtiesOf(trainerId), callStatuses.snapshot()),
-                profile.isAvailable());
+        return MyTrainerResponse.of(toResponse(profile, specialtiesOf(trainerId), callStatuses.snapshot()), profile);
     }
 
     @Transactional
     MyTrainerResponse update(long trainerId, TrainerProfileRequest request) {
         var profile = lock(trainerId);
         profile.update(request);
-        return MyTrainerResponse.of(toResponse(profile, request.specialties(), callStatuses.snapshot()),
-                profile.isAvailable());
+        return MyTrainerResponse.of(toResponse(profile, request.specialties(), callStatuses.snapshot()), profile);
     }
 
     // 파일을 다루는 동안 DB 연결을 잡지 않는다.
@@ -135,7 +139,15 @@ class TrainerService {
 
     @Transactional
     AvailabilityResponse updateAvailability(long trainerId, boolean available) {
-        lock(trainerId).setAvailable(available);
+        var profile = lock(trainerId);
+        if (profile.getApprovalStatus() != ApprovalStatus.APPROVED) {
+            throw new ApiException(HttpStatus.CONFLICT, "TRAINER_NOT_APPROVED", "승인된 트레이너만 통화를 받을 수 있어요.");
+        }
+        // 정지와 겹치면 잠금을 기다린 뒤에 온다. 정지가 끈 설정을 다시 켜지 않는다.
+        if (available) {
+            profile.requireNotSuspended(Instant.now());
+        }
+        profile.setAvailable(available);
         events.publishEvent(new TrainerStatusTrigger(trainerId));
         return new AvailabilityResponse(available, callStatuses.snapshot().resolve(trainerId, available));
     }
@@ -155,6 +167,8 @@ class TrainerService {
     }
 
     private TrainerProfile lock(long trainerId) {
+        // 사용자 행, 프로필 행 순서다.
+        users.requireExisting(trainerId);
         return trainers.findForUpdate(trainerId).orElseThrow(NotFound::create);
     }
 

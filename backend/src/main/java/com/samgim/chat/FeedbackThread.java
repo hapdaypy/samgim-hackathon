@@ -3,6 +3,7 @@ package com.samgim.chat;
 import java.time.Instant;
 
 import com.samgim.common.ApiException;
+import com.samgim.inbox.InboxReader;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -65,6 +66,14 @@ class FeedbackThread {
         return id;
     }
 
+    long memberId() {
+        return memberId;
+    }
+
+    long trainerId() {
+        return trainerId;
+    }
+
     boolean isMember(long userId) {
         return memberId == userId;
     }
@@ -73,15 +82,27 @@ class FeedbackThread {
         return memberId == userId || trainerId == userId;
     }
 
-    /** 담당 트레이너는 거절했거나 회원이 취소한 대화를 볼 수 없다. */
     boolean isParticipant(long userId) {
-        return isMember(userId)
-                || trainerId == userId && status != ThreadStatus.DECLINED && status != ThreadStatus.CANCELED;
+        return isMember(userId) || trainerId == userId && !status.isHiddenFromTrainer();
     }
 
-    void accept() {
-        requireStatus(status == ThreadStatus.REQUESTED);
+    void accept(Instant now) {
+        requireStatus(status == ThreadStatus.REQUESTED && !isOverdue(now));
         status = ThreadStatus.WAITING_ANSWER;
+    }
+
+    /** 수락 전에 기한이 지났으면 만료하고 true를 돌려준다. */
+    boolean expire(Instant now) {
+        if (status != ThreadStatus.REQUESTED || !isOverdue(now)) {
+            return false;
+        }
+        status = ThreadStatus.EXPIRED;
+        closedAt = now;
+        return true;
+    }
+
+    private boolean isOverdue(Instant now) {
+        return !now.isBefore(createdAt.plus(InboxReader.FEEDBACK_REQUEST_LIFETIME));
     }
 
     void decline(Instant now) {
@@ -122,6 +143,18 @@ class FeedbackThread {
     void end(Instant now) {
         requireAccepted();
         close(CloseReason.MEMBER_ENDED, now);
+    }
+
+    /** 열린 대화를 운영 사유로 끝낸다. 수락 전이었으면 true. */
+    boolean endByAdmin(boolean byMember, Instant now) {
+        if (status == ThreadStatus.REQUESTED) {
+            status = byMember ? ThreadStatus.CANCELED : ThreadStatus.DECLINED;
+            closedAt = now;
+            return true;
+        }
+        requireAccepted();
+        close(CloseReason.ADMIN_ENDED, now);
+        return false;
     }
 
     void requireReviewable() {

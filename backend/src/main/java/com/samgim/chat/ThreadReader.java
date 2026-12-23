@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import com.samgim.analysis.AnalysisSummary;
 import com.samgim.analysis.Level;
@@ -13,6 +14,7 @@ import com.samgim.common.Exercise;
 import com.samgim.common.NotFound;
 import com.samgim.common.Role;
 import com.samgim.common.TimeIdCursor;
+import com.samgim.credit.Payment;
 import com.samgim.media.MediaUrls;
 import com.samgim.review.Review;
 import com.samgim.trainer.TrainerSummary;
@@ -27,12 +29,14 @@ class ThreadReader {
                    t.last_message_at, t.created_at, t.member_id, t.trainer_id,
                    member.name AS member_name, trainer.name AS trainer_name, profile.photo_key,
                    latest.sender_id, latest.text,
+                   payment.credits AS payment_credits, payment.status AS payment_status,
             """ + Review.COLUMNS + """
             FROM feedback_threads t
             JOIN users member ON member.id = t.member_id
             JOIN users trainer ON trainer.id = t.trainer_id
             LEFT JOIN trainer_profiles profile ON profile.user_id = t.trainer_id
             LEFT JOIN reviews review ON review.thread_id = t.id
+            LEFT JOIN credit_entries payment ON payment.thread_id = t.id
             LEFT JOIN LATERAL (
                 SELECT sender_id, text FROM feedback_messages
                 WHERE thread_id = t.id ORDER BY id DESC LIMIT 1
@@ -57,11 +61,15 @@ class ThreadReader {
     }
 
     ThreadResponse thread(long threadId) {
+        return findThread(threadId).orElseThrow(NotFound::create);
+    }
+
+    /** 커밋 뒤 알림용. 그 사이에 탈퇴로 지워졌으면 비어 있다. */
+    Optional<ThreadResponse> findThread(long threadId) {
         return jdbc.sql(THREADS + "WHERE t.id = :id")
                 .param("id", threadId)
                 .query((row, number) -> toThread(row))
-                .optional()
-                .orElseThrow(NotFound::create);
+                .optional();
     }
 
     /** after가 null이면 처음부터 읽는다. */
@@ -81,10 +89,14 @@ class ThreadReader {
     }
 
     MessageResponse message(long messageId) {
+        return findMessage(messageId).orElseThrow(NotFound::create);
+    }
+
+    Optional<MessageResponse> findMessage(long messageId) {
         return jdbc.sql(MESSAGES + "WHERE m.id = :id")
                 .param("id", messageId)
                 .query((row, number) -> toMessage(row))
-                .single();
+                .optional();
     }
 
     /** beforeId가 null이면 가장 최신 메시지부터 읽는다. */
@@ -111,7 +123,7 @@ class ThreadReader {
                 ThreadStatus.valueOf(row.getString("status")), row.getInt("answer_limit"), row.getInt("answers_used"),
                 instant(row, "close_requested_at"),
                 closeReason == null ? null : CloseReason.valueOf(closeReason), latest,
-                instant(row, "last_message_at"), instant(row, "created_at"), Review.from(row));
+                instant(row, "last_message_at"), instant(row, "created_at"), Review.from(row), Payment.from(row));
     }
 
     private MessageResponse toMessage(ResultSet row) throws SQLException {

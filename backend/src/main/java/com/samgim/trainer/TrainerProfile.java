@@ -1,5 +1,6 @@
 package com.samgim.trainer;
 
+import java.time.Instant;
 import java.util.Set;
 
 import com.samgim.common.Exercise;
@@ -55,10 +56,42 @@ class TrainerProfile {
     @Column(name = "feedback_answer_limit", nullable = false)
     private int feedbackAnswerLimit;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", nullable = false, length = 20)
+    private ApprovalStatus approvalStatus;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
+    @Column(name = "application_code", nullable = false, unique = true, length = 10)
+    private String applicationCode;
+
+    @Column(name = "approval_updated_at")
+    private Instant approvalUpdatedAt;
+
+    @Column(name = "approval_updated_by")
+    private Long approvalUpdatedBy;
+
     protected TrainerProfile() {}
+
+    ApprovalStatus getApprovalStatus() {
+        return approvalStatus;
+    }
+
+    String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    String getApplicationCode() {
+        return applicationCode;
+    }
 
     Long getUserId() {
         return userId;
+    }
+
+    void requireNotSuspended(Instant now) {
+        user.requireNotSuspended(now);
     }
 
     String getName() {

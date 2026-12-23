@@ -1,0 +1,16 @@
+{
+  "exercise": "SQUAT",
+  "analyzerVersion": "1.1",
+  "measurements": [
+    { "metric": "SHOULDER_TILT", "phase": "BOTTOM",
+      "reps": [{ "timeMs": 1800, "value": 1.1 }, { "timeMs": 5200, "value": -0.4 }, { "timeMs": 8700, "value": 0.9 }] },
+    { "metric": "PELVIS_TILT", "phase": "BOTTOM",
+      "reps": [{ "timeMs": 1800, "value": 7.2 }, { "timeMs": 5200, "value": 6.4 }, { "timeMs": 8700, "value": 8.1 }] },
+    { "metric": "PELVIS_SHIFT", "phase": "BOTTOM",
+      "reps": [{ "timeMs": 1800, "value": 13.5 }, { "timeMs": 5200, "value": 8.2 }, { "timeMs": 8700, "value": 14.0 }] },
+    { "metric": "KNEE_INWARD_DIFF", "phase": "BOTTOM",
+      "reps": [{ "timeMs": 1800, "value": -2.0 }, { "timeMs": 5200, "value": 1.5 }, { "timeMs": 8700, "value": -1.2 }] }
+  ],
+  "startTilt": { "shoulder": -6.4, "pelvis": 1.2 },
+  "depths": [62, 60, 48]
+}

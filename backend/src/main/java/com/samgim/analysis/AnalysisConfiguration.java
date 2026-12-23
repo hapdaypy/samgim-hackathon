@@ -6,11 +6,13 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 
 @AutoConfiguration
-@EnableConfigurationProperties(AnalysisProperties.class)
+@EnableConfigurationProperties({AnalysisProperties.class, FeedbackProperties.class, ClaudeProperties.class})
 class AnalysisConfiguration {
     @Bean
     @ConditionalOnMissingBean(FeedbackGenerator.class)
-    FeedbackGenerator unconfiguredFeedbackGenerator() {
-        return new UnconfiguredFeedbackGenerator();
+    FeedbackGenerator feedbackGenerator(AnalysisProperties analysis, ClaudeProperties claude) {
+        return claude.configured()
+                ? new ClaudeFeedbackGenerator(claude, analysis.feedbackTimeout())
+                : new UnconfiguredFeedbackGenerator();
     }
 }

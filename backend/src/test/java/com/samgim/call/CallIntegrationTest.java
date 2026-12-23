@@ -47,6 +47,7 @@ class CallIntegrationTest extends RealtimeTestSupport {
 
     @BeforeEach
     void reset() {
+        freePrices();
         clean();
         member = userId(MEMBER);
         trainer = userId(TRAINER);
@@ -370,7 +371,7 @@ class CallIntegrationTest extends RealtimeTestSupport {
 
         memberSocket.await(STATUS, data -> isTrainerStatus(data, "AVAILABLE"));
         assertThat(listedStatus()).isEqualTo("AVAILABLE");
-        var next = body(as(MEMBER, json(post(REQUESTS), "{\"mode\":\"AUTO\"}")).andExpect(status().isCreated()));
+        var next = body(as(MEMBER, json(post(REQUESTS), callBody("{\"mode\":\"AUTO\"}"))).andExpect(status().isCreated()));
         assertThat(next.get("trainer").get("id").asLong()).isEqualTo(trainer);
     }
 
@@ -425,7 +426,7 @@ class CallIntegrationTest extends RealtimeTestSupport {
         request.put("mode", "DIRECT");
         request.put("trainerId", userId(trainerEmail));
         request.put("analysisId", analysisId);
-        long id = body(as(memberEmail, json(post(REQUESTS), mapper.writeValueAsString(request)))
+        long id = body(as(memberEmail, json(post(REQUESTS), callBody(mapper.writeValueAsString(request))))
                 .andExpect(status().isCreated())).get("id").asLong();
         ok(as(trainerEmail, post(REQUESTS + "/{id}/ready", id)));
         return body(ok(as(memberEmail, post(REQUESTS + "/{id}/accept", id)))).get("callId").asLong();

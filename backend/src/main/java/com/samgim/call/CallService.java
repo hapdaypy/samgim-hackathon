@@ -5,10 +5,12 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+import com.samgim.common.CallLock;
 import com.samgim.common.CursorPage;
 import com.samgim.common.Cursors;
 import com.samgim.common.NotFound;
 import com.samgim.common.TimeIdCursor;
+import com.samgim.credit.CreditLedger;
 import com.samgim.realtime.Connections;
 import com.samgim.review.ReviewRequest;
 import com.samgim.review.ReviewWriter;
@@ -30,10 +32,13 @@ class CallService {
     private final ReviewWriter reviews;
     private final JdbcClient jdbc;
     private final ApplicationEventPublisher events;
+    private final CallUserLocks parties;
+    private final CreditLedger credits;
 
     CallService(CallRepository calls, CallReader reader, CallLock lock, CallProperties properties,
                 ConnectedParticipants connected, IceServers iceServers, Connections connections,
-                ReviewWriter reviews, JdbcClient jdbc, ApplicationEventPublisher events) {
+                ReviewWriter reviews, JdbcClient jdbc, ApplicationEventPublisher events, CallUserLocks parties,
+                CreditLedger credits) {
         this.calls = calls;
         this.reader = reader;
         this.lock = lock;
@@ -44,6 +49,8 @@ class CallService {
         this.reviews = reviews;
         this.jdbc = jdbc;
         this.events = events;
+        this.parties = parties;
+        this.credits = credits;
     }
 
     @Transactional(readOnly = true)
@@ -69,6 +76,7 @@ class CallService {
     @Transactional
     CallResponse end(long userId, long callId) {
         lock.acquire();
+        parties.call(callId);
         var call = calls.findById(callId)
                 .filter(found -> found.memberId() == userId || found.trainerId() == userId)
                 .orElseThrow(NotFound::create);
@@ -106,6 +114,7 @@ class CallService {
     @Transactional
     void connected(long userId, long callId) {
         lock.acquire();
+        parties.call(callId);
         var call = calls.findById(callId).orElse(null);
         if (call == null || call.memberId() != userId && call.trainerId() != userId) {
             return;
@@ -117,6 +126,7 @@ class CallService {
         }
         if (connected.add(callId, userId) == 2) {
             call.connect(now);
+            settle(call);
             events.publishEvent(new CallChanged(callId));
         }
     }
@@ -131,6 +141,7 @@ class CallService {
     @Transactional
     void failUnconnected(long callId) {
         lock.acquire();
+        parties.call(callId);
         var call = calls.findById(callId).orElseThrow(NotFound::create);
         Instant now = now();
         if (call.status() == CallStatusValue.CONNECTING
@@ -154,6 +165,7 @@ class CallService {
     @Transactional
     void endAbandoned(long callId) {
         lock.acquire();
+        parties.call(callId);
         var call = calls.findById(callId).orElseThrow(NotFound::create);
         Instant now = now();
         if (call.status() == CallStatusValue.IN_PROGRESS
@@ -168,11 +180,19 @@ class CallService {
                 .orElse(false);
     }
 
-    private void finish(Call call, EndReason reason, Instant now) {
+    void finish(Call call, EndReason reason, Instant now) {
         if (call.end(reason, now)) {
+            settle(call);
             connected.remove(call.id());
             events.publishEvent(new CallChanged(call.id()));
             events.publishEvent(new TrainerStatusTrigger(call.trainerId()));
+        }
+    }
+
+    /** 요청의 상태는 그대로여도 payment가 바뀌면 회원에게 다시 보낸다. */
+    private void settle(Call call) {
+        if (credits.syncCall(call.callRequestId())) {
+            events.publishEvent(new CallNotice.Member(call.memberId(), call.callRequestId()));
         }
     }
 

@@ -3,16 +3,19 @@ package com.samgim.realtime;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import com.samgim.common.Role;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
@@ -72,7 +75,10 @@ class RealtimeHandler extends TextWebSocketHandler implements DisposableBean {
         if (connection.userId() == null) {
             authenticate(connection, message.getPayload());
         } else {
-            dispatch(connection.userId(), message.getPayload());
+            // 정지되거나 세션이 끝난 사용자의 메시지는 처리하지 않는다.
+            if (stillAuthorized(connection)) {
+                dispatch(connection.userId(), message.getPayload());
+            }
         }
     }
 
@@ -99,6 +105,8 @@ class RealtimeHandler extends TextWebSocketHandler implements DisposableBean {
     private void authenticate(Connection connection, String payload) {
         long userId;
         Instant expiresAt;
+        String accessToken;
+        UUID sessionId;
         try {
             JsonNode message = mapper.readTree(payload);
             JsonNode token = message.path("data").path("accessToken");
@@ -106,20 +114,48 @@ class RealtimeHandler extends TextWebSocketHandler implements DisposableBean {
                 connection.close(UNAUTHORIZED);
                 return;
             }
-            var jwt = decoder.decode(token.asString());
+            accessToken = token.asString();
+            var jwt = decoder.decode(accessToken);
+            if (Role.ADMIN.name().equals(jwt.getClaimAsString("role"))) {
+                connection.close(UNAUTHORIZED);
+                return;
+            }
+            sessionId = UUID.fromString(jwt.getClaimAsString("sid"));
             userId = Long.parseLong(jwt.getSubject());
             expiresAt = jwt.getExpiresAt();
         } catch (RuntimeException exception) {
             connection.close(UNAUTHORIZED);
             return;
         }
-        if (!connection.authenticate(userId, expiresAt)) {
+        if (!connection.authenticate(userId, expiresAt, accessToken, sessionId)) {
             return;
         }
         // 목록에 넣기 전에 큐에 넣어야 READY가 항상 첫 메시지다.
         connection.enqueue(connections.message("READY", Map.of()));
         if (connections.add(connection)) {
             events.publishEvent(new PresenceChanged(userId, true));
+        }
+        // 확인한 뒤 목록에 넣기 전에 세션이 지워졌으면 끊을 대상을 못 찾았으므로 다시 확인한다.
+        stillAuthorized(connection);
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    void sessionsEnded(SessionsEnded ended) {
+        for (var connection : connections.all()) {
+            if (ended.sessionIds().contains(connection.sessionId())) {
+                connection.close(UNAUTHORIZED);
+            }
+        }
+    }
+
+    /** 아니면 4401로 끊는다. */
+    private boolean stillAuthorized(Connection connection) {
+        try {
+            decoder.decode(connection.token());
+            return true;
+        } catch (RuntimeException exception) {
+            connection.close(UNAUTHORIZED);
+            return false;
         }
     }
 

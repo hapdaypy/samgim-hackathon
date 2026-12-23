@@ -1,5 +1,6 @@
 package com.samgim.trainer;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -38,13 +39,20 @@ class TrainerStatusBroadcaster {
     }
 
     private void broadcastIfChanged(long userId) {
-        trainers.findTrainer(userId).ifPresent(profile -> {
-            var status = callStatuses.snapshot().resolve(userId, profile.isAvailable());
-            if (status != lastSent.get(userId)) {
-                connections.broadcast("TRAINER_STATUS_CHANGED", new StatusChanged(userId, status));
-                lastSent.put(userId, status);
+        var visible = trainers.findVisible(userId, Instant.now());
+        if (visible.isEmpty()) {
+            // 보이던 트레이너가 승인 취소나 정지로 빠지면 한 번만 OFFLINE을 알린다.
+            var previous = lastSent.remove(userId);
+            if (previous != null && previous != CallStatus.OFFLINE) {
+                connections.broadcast("TRAINER_STATUS_CHANGED", new StatusChanged(userId, CallStatus.OFFLINE));
             }
-        });
+            return;
+        }
+        var status = callStatuses.snapshot().resolve(userId, visible.get().isAvailable());
+        if (status != lastSent.get(userId)) {
+            connections.broadcast("TRAINER_STATUS_CHANGED", new StatusChanged(userId, status));
+            lastSent.put(userId, status);
+        }
     }
 
     private record StatusChanged(long trainerId, CallStatus callStatus) {}

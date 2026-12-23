@@ -66,6 +66,11 @@ class AnalysisMeasurement {
         return new ExerciseProtocol.Key(metric, phase);
     }
 
+    Reading reading() {
+        return new Reading(metric, phase, medianValue, level, affectedReps,
+                repValues.stream().map(AnalysisRequest.Rep::value).toList());
+    }
+
     AnalysisResponse.Measurement response() {
         return AnalysisResponse.Measurement.from(metric, phase, medianValue, level, affectedReps, timeMs);
     }

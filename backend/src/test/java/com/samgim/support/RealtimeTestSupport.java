@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.samgim.common.Role;
 import com.samgim.realtime.Connections;
 import com.samgim.realtime.EventExecutor;
 import org.junit.jupiter.api.AfterEach;
@@ -56,11 +55,6 @@ public abstract class RealtimeTestSupport extends ApiTestSupport {
         client.send("AUTH", Map.of("accessToken", accessToken(email)));
         client.await("READY");
         return client;
-    }
-
-    protected String accessToken(String email) {
-        Role role = Role.valueOf(jdbc.queryForObject("SELECT role FROM users WHERE email = ?", String.class, email));
-        return tokens.issue(userId(email), role).accessToken();
     }
 
     /** 지금까지 넘긴 이벤트를 모두 처리해도 그 종류의 메시지가 더 오지 않았는지 확인한다. */

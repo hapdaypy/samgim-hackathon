@@ -87,6 +87,19 @@ public final class MediaStorage {
         }
     }
 
+    /** 사진이나 영상 파일을 지운다. 없으면 그냥 지나가고, 지우지 못하면 예외를 던져 다시 시도할 수 있게 한다. */
+    public void delete(String key) {
+        Path folder = PHOTO_KEY.matcher(key).matches() ? photos : VIDEO_KEY.matcher(key).matches() ? videos : null;
+        if (folder == null) {
+            throw new IllegalArgumentException("알 수 없는 파일 키입니다.");
+        }
+        try {
+            Files.deleteIfExists(folder.resolve(key));
+        } catch (IOException exception) {
+            throw new UncheckedIOException("파일을 지우지 못했습니다.", exception);
+        }
+    }
+
     public Optional<Path> findVideo(String key) {
         if (!VIDEO_KEY.matcher(key).matches()) {
             return Optional.empty();
