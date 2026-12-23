@@ -8,7 +8,7 @@ Java 21과 Docker가 필요합니다. 명령은 `backend/`에서 실행합니다
 | `DB_USERNAME` | DB 사용자명 |
 | `DB_PASSWORD` | DB 비밀번호 |
 | `JWT_SECRET` | UTF-8 기준 32바이트 이상의 HS256 비밀키 |
-| `CORS_ALLOWED_ORIGIN` | 브라우저에서 허용할 프론트 주소 한 개 (예: `http://localhost:3000`) |
+| `CORS_ALLOWED_ORIGIN` | 브라우저에서 허용할 프론트 주소 한 개 (예: `http://localhost:5173`) |
 | `PUBLIC_BASE_URL` | 파일 주소 앞에 붙일 서버 주소. 생략하면 `http://localhost:8080` |
 | `MEDIA_DIR` | 업로드한 파일을 저장할 폴더. 기본값 없음 |
 | `MEDIA_URL_SECRET` | UTF-8 기준 32바이트 이상의 영상 주소 서명 비밀키. 기본값 없음 |
@@ -24,7 +24,9 @@ docker run --rm -d --name samgim-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_DB=
 ./gradlew bootRun
 ```
 
-API 기본 경로는 `/api/v1`입니다. 테스트는 Docker로 별도 PostgreSQL을 실행합니다.
+API 기본 경로는 `/api/v1`입니다.
+
+화면까지 함께 실행하려면 `.env`의 `CORS_ALLOWED_ORIGIN`을 `http://localhost:5173`으로 두고, 다른 터미널의 `frontend/`에서 `cp .env.example .env.local && pnpm install && pnpm dev`를 실행합니다. 화면 설정은 [화면 README](../frontend/README.md)에 있습니다. 테스트는 Docker로 별도 PostgreSQL을 실행합니다.
 
 ```bash
 ./gradlew test
