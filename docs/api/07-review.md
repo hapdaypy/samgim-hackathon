@@ -16,7 +16,7 @@
 | 채팅 | `status`가 `CLOSED`이고 `answersUsed`가 1 이상. 끝난 이유(`closeReason`)는 상관없다 |
 | 통화 | `status`가 `ENDED`. 연결되지 못한 `FAILED`에는 쓸 수 없다 |
 
-- 거절(`DECLINED`)·취소(`CANCELED`)된 대화와, 답변을 한 번도 받지 못하고 끝낸 대화에는 쓸 수 없다.
+- 거절(`DECLINED`)·취소(`CANCELED`)·만료(`EXPIRED`)된 대화와, 답변을 한 번도 받지 못하고 끝낸 대화에는 쓸 수 없다.
 - 쓰는 기한은 없다. 저장한 뒤에도 언제든 고칠 수 있다.
 - 리뷰 삭제는 이번 범위에 넣지 않는다. 글만 지우려면 `text`를 `null`로 보낸다.
 
