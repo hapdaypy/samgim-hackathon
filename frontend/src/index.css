@@ -1,0 +1,49 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --color-page: #f4f6fa;
+  --color-ink: #14171f;
+  --color-muted: #535d70;
+  --color-line: #e5e9f0;
+  --color-brand: #2f5bff;
+  --color-brand-dark: #2449db;
+  --color-navy: #0b1730;
+  /* 왼쪽 = 파랑, 오른쪽 = 주황: 앱 전체에서 같은 뜻으로 써요. */
+  --color-side-left: #2f5bff;
+  --color-side-right: #f0592a;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); word-break: keep-all; overflow-wrap: break-word; }
+  h1, h2, h3 { text-wrap: balance; }
+  button:not(:disabled) { cursor: pointer; }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+
+.coach-picker::backdrop { background: rgb(11 23 48 / .55); }
+.coach-picker[open] { animation: picker-in .2s ease-out; }
+@keyframes picker-in { from { opacity: 0; transform: translateY(16px); } }
+.request-alarm { animation: picker-in .25s ease-out; }
