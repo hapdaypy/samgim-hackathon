@@ -28,10 +28,7 @@
   "callPrice": 18000,
   "callMinutes": 15,
   "feedbackPrice": 12000,
-  "feedbackAnswerLimit": 3,
-  "rating": 4.9,
-  "reviewCount": 128,
-  "latestReview": { "rating": 5, "text": "어디에 힘을 줘야 하는지 이해하기 쉬웠어요." }
+  "feedbackAnswerLimit": 3
 }
 ```
 
@@ -39,13 +36,12 @@
 |---|---|---|
 | `photoUrl` | O | 없으면 `null`. 프론트가 기본 그림을 보여준다 |
 | `certification` | O | 트레이너가 직접 쓴 자격. 없으면 `null`. 서비스가 확인한 값이 아니다(AUTH-04는 P2) |
-| `callPrice` | O | 영상통화 한 번 가격(원) |
-| `callMinutes` | O | 한 번에 제공하는 시간. 지금은 모두 15이고 바꿀 수 없다 |
-| `feedbackPrice` | O | 피드백 채팅 요청 한 번 가격(원) |
+| `callPrice` | O | 영상통화 한 번 가격(원). 정하지 않았으면 `null` |
+| `callMinutes` | O | 가격의 기준 시간. 지금은 모두 15이고 바꿀 수 없다. 이 시간이 지나도 통화를 끊지 않는다 |
+| `feedbackPrice` | O | 피드백 채팅 요청 한 번 가격(원). 정하지 않았으면 `null` |
 | `feedbackAnswerLimit` | O | 요청 한 번에 받을 수 있는 최대 답변 횟수 |
-| `rating` | O | 피드백과 통화 후기의 평균. 소수 첫째 자리로 반올림(HALF_UP). 후기가 없으면 `null` |
-| `reviewCount` | O | 별점만 남긴 후기도 센다 |
-| `latestReview` | O | 글이 있는 후기 중 가장 최근 것. **별점과 상관없이** 고른다. 없으면 `null` |
+
+**가격은 프로필에 보여주기만 한다.** 이번 범위에 결제가 없으므로 요청할 때 돈을 받지 않고, 화면에도 안내 가격이라고 표시한다.
 
 ## GET /trainers
 
@@ -53,8 +49,7 @@
 
 | 쿼리 | 필수 | 설명 |
 |---|---|---|
-| `maxCallPrice` | X | `callPrice`가 이 값 이하. 1 이상 정수 |
-| `minRating` | X | 응답에 나오는 `rating`이 이 값 이상. 1.0~5.0. 후기가 없는 트레이너는 빠진다 |
+| `maxCallPrice` | X | `callPrice`가 이 값 이하. 1 이상 정수. 가격을 정하지 않은 트레이너는 빠진다 |
 
 ## GET /trainers/me
 
@@ -83,12 +78,12 @@
 | `bio` | 필수, 앞뒤 공백을 빼고 1~500자 |
 | `certification` | 선택, 60자 이하. 빈 문자열은 `null`로 저장 |
 | `specialties` | 필수, 1개 이상, 중복 없음 |
-| `callPrice`, `feedbackPrice` | 필수, 1,000~1,000,000 정수 |
+| `callPrice`, `feedbackPrice` | 선택, 1,000~1,000,000 정수. `null`이면 가격을 표시하지 않는다 |
 | `feedbackAnswerLimit` | 필수, 1~20 정수 |
 
 응답 200: `GET /trainers/me`와 같다. 조건에 맞지 않으면 400 `INVALID_INPUT`이다.
 
-**바꾼 가격과 횟수는 새 주문부터 적용한다.** 이미 만든 주문, 대화, 통화 요청은 그때의 값을 유지한다.
+**바꾼 답변 횟수는 새 대화부터 적용한다.** 이미 만든 대화는 요청할 때의 값을 유지한다.
 
 ## PUT /trainers/me/photo
 
@@ -113,24 +108,20 @@
 |---|---|---|
 | photo_key | varchar(255) NULL | 저장소 안의 위치 |
 | certification | varchar(60) NULL | |
-| call_price | int NOT NULL | 기존 데모 계정은 마이그레이션에서 18000 |
-| feedback_price | int NOT NULL | 기존 데모 계정은 12000 |
+| call_price | int NULL | 표시용 |
+| feedback_price | int NULL | 표시용 |
 | feedback_answer_limit | int NOT NULL, 기본 3 | |
-| review_count | int NOT NULL, 기본 0 | |
-| rating_sum | int NOT NULL, 기본 0 | 평균은 `rating_sum / review_count`로 계산한다. 평균값을 저장해 다시 계산하면 오차가 쌓인다 |
 
 ## 구현 메모 (Spring Boot)
 
 - `SecurityConfig`에 `/trainers/me`와 `/trainers/me/**`의 트레이너 권한을 추가한다. 지금은 `PUT /trainers/me/availability`만 있다.
 - `/trainers/me`가 `/trainers/{trainerId}`보다 먼저 맞는지 확인한다. Spring은 고정 주소를 먼저 고른다.
-- `latestReview`는 목록에서 트레이너마다 따로 조회하지 않고 한 번에 가져온다.
-- 프로필 저장과 후기 저장이 겹쳐도 서로 덮어쓰지 않게, `rating_sum`과 `review_count`는 `UPDATE ... SET x = x + ?`로 바꾼다.
 
 ## 완료 확인
 
 - [ ] 프로필을 저장하면 회원의 목록과 상세에 바로 반영됨
 - [ ] 가격 999원, 답변 횟수 0이나 21은 400
-- [ ] 가격을 바꿔도 진행 중인 대화의 `price`와 `answerLimit`은 그대로임
-- [ ] `minRating=4.9`에 화면 평점 4.9인 트레이너가 나오고 후기 없는 트레이너는 빠짐
+- [ ] 답변 횟수를 바꿔도 진행 중인 대화의 `answerLimit`은 그대로임
+- [ ] 가격을 `null`로 저장할 수 있고, `maxCallPrice`로 거르면 그 트레이너는 빠짐
 - [ ] 회원이 `PUT /trainers/me`를 부르면 403
 - [ ] 이미지가 아닌 파일의 확장자를 `.jpg`로 바꿔 올리면 400

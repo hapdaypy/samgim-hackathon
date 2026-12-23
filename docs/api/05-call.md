@@ -9,16 +9,16 @@
 | POST | `/calls/{callId}/end` | 통화 종료 | 통화 참여자 |
 | GET | `/calls/{callId}/ice-servers` | STUN·TURN 서버 정보 | 통화 참여자 |
 
-통화는 트레이너가 [통화 요청을 수락](04-call-request.md#수락--거절--취소)하면 만들어진다. 참여자가 아니면 404 `NOT_FOUND`다.
+통화는 [4번](04-call-request.md)에서 만들어진다. 자동 매칭은 트레이너가 배정을 수락할 때, 코치 지정은 회원이 '지금 가능' 알림에 응할 때다. 참여자가 아니면 404 `NOT_FOUND`다.
 
 ## 통화 상태 `status`
 
-| 값 | 의미 | 결제 |
-|---|---|---|
-| `CONNECTING` | 두 사람을 연결하는 중 | 유지 |
-| `IN_PROGRESS` | 통화 중 | 유지 |
-| `ENDED` | 연결된 뒤 끝남 | 환불 없음 |
-| `FAILED` | 연결되지 못하고 끝남 | 전액 환불 (`CALL_NOT_CONNECTED`) |
+| 값 | 의미 |
+|---|---|
+| `CONNECTING` | 두 사람을 연결하는 중 |
+| `IN_PROGRESS` | 통화 중 |
+| `ENDED` | 연결된 뒤 끝남 |
+| `FAILED` | 연결되지 못하고 끝남. 회원에게 영상 피드백 채팅을 안내한다 |
 
 - 두 사람이 모두 `CALL_CONNECTED`를 보내면 `IN_PROGRESS`가 되고 `connectedAt`이 기록된다.
 - 30초 안에 연결되지 않으면 `FAILED`다. 연결 전에 한쪽이 종료해도 `FAILED`다.
@@ -40,13 +40,11 @@
   "trainer": { "id": 10, "name": "박코치", "photoUrl": null },
   "member": { "id": 1, "name": "김회원" },
   "analysisId": 501,
-  "price": 18000,
   "createdAt": "2026-12-23T05:00:40Z",
   "connectedAt": "2026-12-23T05:00:46Z",
   "endedAt": null,
   "durationSeconds": 0,
-  "endReason": null,
-  "review": null
+  "endReason": null
 }
 ```
 
@@ -92,7 +90,7 @@ TURN 비밀번호는 통화마다 짧게 쓰는 값으로 만든다. 고정 비�
 | `ICE` | 둘 다 | `RTCIceCandidate` |
 
 ```
-트레이너 수락 → 두 사람에게 통화 ID 전달 → 각자 ice-servers 조회, 카메라 준비
+통화 생성 → 두 사람에게 CALL_UPDATED로 통화 ID 전달 → 각자 ice-servers 조회, 카메라 준비
 회원   ── OFFER ──▶ 트레이너
 회원   ◀─ ANSWER ── 트레이너        (ICE는 양쪽이 수시로)
 둘 다  ── CALL_CONNECTED ──▶ 서버 → CALL_UPDATED (IN_PROGRESS)
@@ -103,7 +101,7 @@ TURN 비밀번호는 통화마다 짧게 쓰는 값으로 만든다. 고정 비�
 | `type` | 방향 | `data` |
 |---|---|---|
 | `CALL_CONNECTED` | 프론트 → 서버 | `{ "callId": 601 }`. `connectionState`가 `connected`가 되면 보낸다 |
-| `CALL_UPDATED` | 서버 → 프론트 | 통화 전체. 연결·종료될 때마다 |
+| `CALL_UPDATED` | 서버 → 프론트 | 통화 전체. 생성·연결·종료될 때마다 |
 | `CALL_CHAT` | 양방향 | 보낼 때 `{ "callId": 601, "text": "..." }`, 받을 때 `senderRole`과 `sentAt`이 더해진다 |
 
 - `CALL_CHAT`은 1~500자이고 **저장하지 않는다.** 통화가 끝나면 사라진다.
@@ -132,8 +130,7 @@ TURN 비밀번호는 통화마다 짧게 쓰는 값으로 만든다. 고정 비�
 ## 완료 확인
 
 - [ ] 서로 다른 네트워크의 두 브라우저에서 영상과 소리가 오감
-- [ ] 한쪽이 카메라 권한을 거부하면 30초 뒤 `FAILED`가 되고 전액 환불됨
+- [ ] 한쪽이 카메라 권한을 거부하면 30초 뒤 `FAILED`가 되고 피드백 채팅을 안내함
 - [ ] 두 사람이 동시에 종료해도 오류 없이 한 번만 끝남
 - [ ] 통화가 끝나면 트레이너의 `callStatus`가 `AVAILABLE`로 돌아옴
-- [ ] `ENDED` 통화는 환불되지 않음
 - [ ] 참여하지 않은 사람이 통화를 조회하거나 신호를 보낼 수 없음
