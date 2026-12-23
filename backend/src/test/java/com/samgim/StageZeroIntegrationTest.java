@@ -64,6 +64,7 @@ class StageZeroIntegrationTest {
     private static final String PREFIX = "/api/v1";
     private static final String TEST_PATH = PREFIX + "/test";
     private static final String ALLOWED_ORIGIN = "http://localhost:3000";
+    private static final String APP_ORIGIN = "https://localhost";
     private static final String JWT_SECRET = UUID.randomUUID().toString();
 
     // 캐시된 컨텍스트의 스케줄러가 계속 쓰므로 클래스가 끝나도 멈추지 않는다. 종료할 때 Testcontainers가 정리한다.
@@ -79,7 +80,7 @@ class StageZeroIntegrationTest {
         registry.add("DB_USERNAME", POSTGRES::getUsername);
         registry.add("DB_PASSWORD", POSTGRES::getPassword);
         registry.add("JWT_SECRET", () -> JWT_SECRET);
-        registry.add("CORS_ALLOWED_ORIGIN", () -> ALLOWED_ORIGIN);
+        registry.add("CORS_ALLOWED_ORIGIN", () -> ALLOWED_ORIGIN + ", " + APP_ORIGIN);
     }
 
     @Autowired MockMvc mvc;
@@ -237,11 +238,12 @@ class StageZeroIntegrationTest {
                 400, "INVALID_INPUT");
     }
 
-    @Test
-    void corsAllowsConfiguredOriginAndAuthorizationHeader() throws Exception {
-        mvc.perform(preflight(ALLOWED_ORIGIN).contextPath(PREFIX))
+    @ParameterizedTest
+    @ValueSource(strings = {ALLOWED_ORIGIN, APP_ORIGIN})
+    void corsAllowsConfiguredOriginAndAuthorizationHeader(String origin) throws Exception {
+        mvc.perform(preflight(origin).contextPath(PREFIX))
                 .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ALLOWED_ORIGIN))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, HttpHeaders.AUTHORIZATION));
     }
 
