@@ -25,7 +25,7 @@ const starterThreads:Thread[]=[
     return [
       {id:100+i*10,coach:i,member:names[0],lastMessageAt:minutesAgo(47),status:'WAITING_ANSWER',answerLimit,messages:[{senderRole:'MEMBER',text:squat?'앉을 때 오른쪽으로 쏠리는 느낌이 있어요. 어디부터 고치면 좋을까요?':'측정 결과를 보고 어디부터 신경 쓰면 좋을지 궁금해요.',result:{...result,pain:squat?{part:'KNEE',level:4,timing:'DURING'}:null},clip:squat?{name:'스쿼트 예시 영상'}:undefined}]},
       {id:101+i*10,coach:i,member:names[1],lastMessageAt:minutesAgo(12),status:'REQUESTED',answerLimit,messages:[{senderRole:'MEMBER',text:`${exerciseNames[exercise]}를 시작한 지 두 달 됐어요. 지금 자세로 무게를 올려도 되는지 봐주세요.`,result,clip:squat?{name:'스쿼트 예시 영상'}:undefined}]},
-      {id:102+i*10,coach:i,member:names[2],lastMessageAt:minutesAgo(4400),status:'CLOSED',closeReason:'MEMBER_ENDED',answerLimit,messages:[{senderRole:'MEMBER',text:`${exerciseNames[other]} 준비 자세를 어떻게 잡으면 좋을까요?`},{senderRole:'TRAINER',text:'발 위치를 먼저 정하고, 숨을 채운 뒤에 시작해 보세요.'}]},
+      {id:102+i*10,coach:i,member:names[2],lastMessageAt:minutesAgo(4400),status:'CLOSED',closeReason:'MEMBER_ENDED',answerLimit,review:{rating:5,text:'짧은 질문이었는데도 자세히 알려 주셨어요.'},messages:[{senderRole:'MEMBER',text:`${exerciseNames[other]} 준비 자세를 어떻게 잡으면 좋을까요?`},{senderRole:'TRAINER',text:'발 위치를 먼저 정하고, 숨을 채운 뒤에 시작해 보세요.'}]},
     ]
   }),
 ]
@@ -41,7 +41,7 @@ function trainerRequests(coach:number,threads:Thread[],calls:CallRequest[]):Trai
   return [...chats,...live].sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))
 }
 const demoCalls = ():CallRequest[] => coachList().map(c=>({id:900+c.id,mode:'DIRECT',coach:c.id,member:['최유진','문태경','하은별','고은찬'][c.id],at:minutesAgo(38),text:`${exerciseNames[c.specialties[0]]} 자세를 직접 보면서 배우고 싶어요. 가능하실 때 알려 주세요.`,result:sampleOf(c.specialties[0]),status:'WAITING',expiresAt:Date.now()+DIRECT_MS-38*60000}))
-const demoHistory = ():Coaching[] => [{id:0,coach:0,duration:720,endedAt:minutesAgo(4300)},...coachList().flatMap(({id:i}):Coaching[]=>[{id:-10-i,coach:i,member:['임재현','장우진','권도현','신하늘'][i],duration:868,endedAt:minutesAgo(1600)},{id:-20-i,coach:i,member:['한서준','유다인','남기훈','최하은'][i],duration:905,endedAt:minutesAgo(3100)}])]
+const demoHistory = ():Coaching[] => [{id:0,coach:0,duration:720,endedAt:minutesAgo(4300)},...coachList().flatMap(({id:i}):Coaching[]=>[{id:-10-i,coach:i,member:['임재현','장우진','권도현','신하늘'][i],duration:868,endedAt:minutesAgo(1600),review:{rating:5,text:'앉는 깊이를 바로바로 잡아 주셔서 이해가 쉬웠어요.'}},{id:-20-i,coach:i,member:['한서준','유다인','남기훈','최하은'][i],duration:905,endedAt:minutesAgo(3100)}])]
 
 // 회원이 지금 하고 있는 자동 매칭이나 통화
 type Live = {stage:'matching';request:AutoMatch;queue:number[]}|{stage:'call';coach:number;result?:Analysis;since:number}
@@ -165,6 +165,7 @@ export function useDemoStore(): Store {
     endThread: async t=>close(t,'MEMBER_ENDED'),
     proposeClose: async t=>change({...t,closeRequestedAt:new Date().toISOString()}),
     answerClose: async (t,agree)=>agree?close(t,'MEMBER_AGREED'):change({...t,closeRequestedAt:undefined}),
+    reviewThread: async (t,review)=>change({...t,review}),
     loadThread:()=>{}, reloadVideo:()=>{},
 
     myCalls, requests, busy, ringing:alarm?.key, dismissAlarm:()=>setRinging(undefined),
@@ -190,6 +191,7 @@ export function useDemoStore(): Store {
       const entry={id:Date.now(),coach:live.coach,duration:Math.floor((Date.now()-live.since)/1000),endedAt:new Date().toISOString()}
       setLastCall(entry);setHistory(prev=>[entry,...prev]);setLive(undefined)
     },
+    reviewCall: async ({id},review)=>{const save=(c:Coaching)=>c.id===id?{...c,review}:c;setHistory(prev=>prev.map(save));setLastCall(prev=>prev&&save(prev))},
     failCall: ()=>{},
     answerRequest: async (q,accept)=>{
       if(q.kind==='FEEDBACK'){
