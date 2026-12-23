@@ -23,3 +23,13 @@ API 기본 경로는 `/api/v1`입니다. 테스트는 Docker로 별도 PostgreSQ
 ```bash
 ./gradlew test
 ```
+
+## 데모 계정
+
+| 이메일 | 역할 | 비밀번호 |
+| --- | --- | --- |
+| member1@example.com | MEMBER | `password` |
+| member2@example.com | MEMBER | `password` |
+| trainer1@example.com | TRAINER | `password` |
+| trainer2@example.com | TRAINER | `password` |
+| trainer3@example.com | TRAINER | `password` |

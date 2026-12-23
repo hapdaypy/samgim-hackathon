@@ -102,7 +102,7 @@ class StageZeroIntegrationTest {
 
     @Test
     void loginPathIsPublic() throws Exception {
-        assertError(post(PREFIX + "/auth/login"), 404, "NOT_FOUND");
+        assertError(post(PREFIX + "/auth/login"), 400, "INVALID_INPUT");
     }
 
     @Test
