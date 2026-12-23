@@ -61,7 +61,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
   const closed = useRef(new Set<number>()), finished = useRef(new Set<number>()), held = useRef(new Set<number>()), reasons = useRef(new Map<number, string>())
 
   const coaching = (call: CallDto): Coaching => ({
-    id: call.id, coach: call.trainer.id, member: trainer ? call.member.name : undefined,
+    id: call.id, coach: call.trainer.id, member: trainer ? call.member.name : undefined, memberId: call.member.id,
     duration: call.durationSeconds, endedAt: call.endedAt ?? new Date().toISOString(), review: toReview(call.review),
     failed: call.status === 'FAILED' ? reasons.current.get(call.id) ?? failures[call.endReason ?? 'CONNECT_TIMEOUT'] : undefined,
   })
@@ -243,7 +243,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
 
   const match = state.matching, matched = match && state.mine.find(r => r.id === match.id)
   const requests = state.items.map((item): TrainerRequest => ({
-    key: itemKey(item), kind: item.kind, id: item.id, member: item.member.name, requestedAt: item.requestedAt,
+    key: itemKey(item), kind: item.kind, id: item.id, member: item.member.name, memberId: item.member.id, requestedAt: item.requestedAt,
     text: item.text || noText[item.kind], analysis: item.analysis ?? undefined, status: item.status,
     answerLimit: item.answerLimit ?? undefined, expiresAt: item.expiresAt ? Date.parse(item.expiresAt) : undefined, callId: item.callId ?? undefined,
   }))

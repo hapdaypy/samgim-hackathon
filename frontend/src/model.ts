@@ -59,7 +59,7 @@ export type ThreadStatus = 'DRAFT'|'REQUESTED'|'WAITING_ANSWER'|'ANSWERED'|'CLOS
 export type CloseReason = 'LIMIT_REACHED'|'MEMBER_AGREED'|'MEMBER_ENDED'|'ADMIN_ENDED'
 /** closeRequestedAt은 코치가 종료를 제안하고 답을 기다릴 때만 있어요.
  *  answersUsed와 preview는 메시지를 아직 불러오지 않은 대화에서 써요. */
-export type Thread = {id:number; coach:number; member?:string; lastMessageAt:string; status:ThreadStatus; closeRequestedAt?:string; closeReason?:CloseReason; answerLimit:number; messages:Message[]; answersUsed?:number; preview?:{senderRole:'MEMBER'|'TRAINER';text:string}; messagesLoading?:boolean; messagesError?:string; review?:Review|null} & Payment
+export type Thread = {id:number; coach:number; member?:string; memberId?:number; lastMessageAt:string; status:ThreadStatus; closeRequestedAt?:string; closeReason?:CloseReason; answerLimit:number; messages:Message[]; answersUsed?:number; preview?:{senderRole:'MEMBER'|'TRAINER';text:string}; messagesLoading?:boolean; messagesError?:string; review?:Review|null} & Payment
 export const threadLabel:Record<ThreadStatus,string> = {DRAFT:'작성 중',REQUESTED:'수락 대기',WAITING_ANSWER:'피드백 대기',ANSWERED:'답변 도착',CLOSED:'종료',DECLINED:'거절',CANCELED:'취소',EXPIRED:'만료'}
 export const answers = (t:Thread) => t.answersUsed??t.messages.filter(m=>m.senderRole==='TRAINER').length
 export const answersLeft = (t:Thread) => Math.max(0,t.answerLimit-answers(t))
@@ -86,12 +86,12 @@ export type Matching = {sport:Exercise|'';result?:Analysis;coach?:number;tried:n
  *  result가 없고 analysisId만 있으면 화면이 GET /analyses/{id}로 불러와요. */
 export type ActiveCall = {id:number;coach:number;member?:string;result?:Report;analysisId?:number;connectedAt?:string}
 /** 끝난 통화. failed는 연결하지 못한 이유예요(지난 통화 목록에는 없어요). */
-export type Coaching = {id:number; coach:number; member?:string; duration:number; endedAt:string; failed?:string; review?:Review|null}
+export type Coaching = {id:number; coach:number; member?:string; memberId?:number; duration:number; endedAt:string; failed?:string; review?:Review|null}
 
 /* ---------- 트레이너 요청함 ----------
  * 자동 매칭, 지정 요청, 피드백 요청을 같은 모양으로 다뤄요. 이름은 docs/api/04-call-request.md의 요청함과 같아요.
  * analysis는 요약만 받은 경우예요. */
-export type TrainerRequest = {answerLimit?:number;key:string;kind:'AUTO_CALL'|'DIRECT_CALL'|'FEEDBACK';id:number;member:string;requestedAt:string;text:string;result?:Analysis;analysis?:AnalysisRef;messages?:Message[];status:'NEW'|'READY'|'ACCEPTED'|'DECLINED';expiresAt?:number;callId?:number}
+export type TrainerRequest = {answerLimit?:number;key:string;kind:'AUTO_CALL'|'DIRECT_CALL'|'FEEDBACK';id:number;member:string;memberId:number;requestedAt:string;text:string;result?:Analysis;analysis?:AnalysisRef;messages?:Message[];status:'NEW'|'READY'|'ACCEPTED'|'DECLINED';expiresAt?:number;callId?:number}
 export const requestLabel = {NEW:'새 요청',READY:'회원 답 대기',ACCEPTED:'수락함',DECLINED:'거절'}
 export const kindLabel = {AUTO_CALL:'바로 통화',DIRECT_CALL:'통화 예약',FEEDBACK:'피드백 채팅'}
 export const acceptLabel = {AUTO_CALL:'수락하고 통화하기',DIRECT_CALL:'지금 가능 알리기',FEEDBACK:'수락하고 채팅하기'}

@@ -1,3 +1,4 @@
+import { support, useAdmin } from './admin'
 import { useCalls } from './calls'
 import { ApiError } from './api'
 import { useChat } from './chat'
@@ -9,11 +10,14 @@ import { loadTrainer, useTrainers } from './trainers'
 import type { Store } from '../store'
 
 export function useServerStore(): Store {
-  const { role, ...session } = useSession()
-  const account = { userId: session.userId, role }
-  const reports = useReports(session.userId, role)
-  const trainers = useTrainers(session.userId)
-  const profile = useProfile(session.userId, role)
+  const { role: signedRole, ...session } = useSession()
+  // 관리자는 회원·트레이너 API와 WebSocket을 쓸 수 없어요.
+  const role = signedRole === 'ADMIN' ? undefined : signedRole, userId = role && session.userId
+  const account = { userId, role }
+  const admin = useAdmin(signedRole === 'ADMIN' ? session.userId : undefined)
+  const reports = useReports(userId, role)
+  const trainers = useTrainers(userId)
+  const profile = useProfile(userId, role)
   const { messagesOf, answerFeedback, ...chat } = useChat(account)
   const { answerCall, requests, ...calls } = useCalls(account)
   const { reloadCredit, ...credit } = useCredit(account)
@@ -28,7 +32,7 @@ export function useServerStore(): Store {
     }
   }
   return {
-    ...session, ...reports, ...trainers, ...profile, ...chat, ...calls, ...credit,
+    ...session, admin, support: role && support, ...reports, ...trainers, ...profile, ...chat, ...calls, ...credit,
     openChat: (coach, result) => paying(coach, chat.openChat(coach, result)),
     sendMessage: (thread, draft, options) => paying(thread.coach, chat.sendMessage(thread, draft, options)),
     submitCall: values => paying(values.coach, calls.submitCall(values)),

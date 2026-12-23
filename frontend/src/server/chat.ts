@@ -53,7 +53,7 @@ function toMessages(items: MessageDto[]): Message[] {
 }
 function toThread(dto: ThreadDto, log: Log | undefined): Thread {
   return {
-    id: dto.id, coach: dto.trainer.id, member: dto.member.name, lastMessageAt: dto.lastMessageAt, status: dto.status,
+    id: dto.id, coach: dto.trainer.id, member: dto.member.name, memberId: dto.member.id, lastMessageAt: dto.lastMessageAt, status: dto.status,
     closeRequestedAt: dto.closeRequestedAt ?? undefined, closeReason: dto.closeReason ?? undefined,
     answerLimit: dto.answerLimit, answersUsed: dto.answersUsed, review: toReview(dto.review), cost: dto.payment?.credits,
     preview: dto.lastMessage ? { senderRole: dto.lastMessage.senderRole, text: dto.lastMessage.text ?? '' } : undefined,
