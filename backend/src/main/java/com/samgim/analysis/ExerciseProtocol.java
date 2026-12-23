@@ -13,7 +13,7 @@ record ExerciseProtocol(List<Phase> phases, List<Metric> metrics) {
     private static final ExerciseProtocol DEADLIFT = new ExerciseProtocol(List.of(LIFT_OFF, LOCKOUT),
             List.of(SHOULDER_TILT, PELVIS_TILT, PELVIS_SHIFT));
     private static final ExerciseProtocol BENCH_PRESS = new ExerciseProtocol(List.of(BOTTOM, ASCENT_MID),
-            List.of(WRIST_HEIGHT_DIFF, ELBOW_ANGLE_DIFF));
+            List.of(WRIST_HEIGHT_DIFF));
 
     static ExerciseProtocol forExercise(Exercise exercise) {
         return switch (exercise) {

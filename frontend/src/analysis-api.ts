@@ -1,4 +1,4 @@
-import { evaluate, exerciseNames, summarize } from './imbalance'
+import { ANALYZER_VERSION, evaluate, exerciseNames, summarize } from './imbalance'
 import type { Analysis, AnalysisRequest, AnalysisSummary, Exercise, Metric, Phase } from './imbalance'
 
 import { ApiError, errorOf, isDemo, request as send } from './server/api'
@@ -46,13 +46,13 @@ export async function getAnalysis(id: number): Promise<Analysis> {
 /* 영상 없이 체험하기: 명세의 요청 예시 값 그대로 */
 type Row = [Metric, Phase, number[]]
 function sampleRequest(exercise: Exercise, times: Partial<Record<Phase, number[]>>, rows: Row[]): AnalysisRequest {
-  return { exercise, analyzerVersion: '1.0', measurements: rows.map(([metric, phase, values]) => ({ metric, phase, reps: values.map((value, i) => ({ timeMs: times[phase]![i], value })) })) }
+  return { exercise, analyzerVersion: ANALYZER_VERSION, measurements: rows.map(([metric, phase, values]) => ({ metric, phase, reps: values.map((value, i) => ({ timeMs: times[phase]![i], value })) })) }
 }
 const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString()
 export const sampleRequests: Record<Exercise, AnalysisRequest> = {
   SQUAT: sampleRequest('SQUAT', { BOTTOM: [1800, 5200, 8700] }, [['SHOULDER_TILT', 'BOTTOM', [1.1, -.4, .9]], ['PELVIS_TILT', 'BOTTOM', [7.2, 6.4, 8.1]], ['PELVIS_SHIFT', 'BOTTOM', [13.5, 8.2, 14]], ['KNEE_INWARD_DIFF', 'BOTTOM', [-2, 1.5, -1.2]]]),
   DEADLIFT: sampleRequest('DEADLIFT', { LIFT_OFF: [1200, 5400, 9800], LOCKOUT: [2600, 6900, 11300] }, [['SHOULDER_TILT', 'LIFT_OFF', [-4.1, -3.6, -4.8]], ['PELVIS_TILT', 'LIFT_OFF', [-1.2, .6, -.9]], ['PELVIS_SHIFT', 'LIFT_OFF', [-6.3, -5.5, -7]], ['SHOULDER_TILT', 'LOCKOUT', [-1.5, -.8, -2]], ['PELVIS_TILT', 'LOCKOUT', [.4, -.7, .2]], ['PELVIS_SHIFT', 'LOCKOUT', [-2.1, -1.4, -3]]]),
-  BENCH_PRESS: sampleRequest('BENCH_PRESS', { BOTTOM: [1500, 4300, 7200], ASCENT_MID: [2100, 4900, 7900] }, [['WRIST_HEIGHT_DIFF', 'BOTTOM', [1.8, -.9, 2.2]], ['ELBOW_ANGLE_DIFF', 'BOTTOM', [1.4, 2.1, .8]], ['WRIST_HEIGHT_DIFF', 'ASCENT_MID', [11.2, 10.4, 12.6]], ['ELBOW_ANGLE_DIFF', 'ASCENT_MID', [6.8, 5.9, 7.3]]]),
+  BENCH_PRESS: sampleRequest('BENCH_PRESS', { BOTTOM: [1500, 4300, 7200], ASCENT_MID: [2100, 4900, 7900] }, [['WRIST_HEIGHT_DIFF', 'BOTTOM', [1.8, -.9, 2.2]], ['WRIST_HEIGHT_DIFF', 'ASCENT_MID', [11.2, 10.4, 12.6]]]),
 }
 const samples: Analysis[] = (Object.keys(exerciseNames) as Exercise[]).map((exercise, i) => evaluate(sampleRequests[exercise], -1 - i, daysAgo(i * 3)))
 samples[0].feedback = { source: 'LLM', summary: '가장 낮은 자세에서 골반이 오른쪽으로 기울고 오른쪽으로 쏠리는 모습이 보였어요.', tips: ['내려갈 때 양발에 체중이 고르게 실리는지 느껴 보세요.', '무게를 낮추고 천천히 내려가며 골반 높이를 확인해 보세요.'] }
@@ -60,7 +60,7 @@ samples[0].feedback = { source: 'LLM', summary: '가장 낮은 자세에서 골�
 const past: Record<Exercise, [number, number[]][]> = {
   SQUAT: [[5, [1.6, 8.6, 14.2, 1.8]], [9, [-1.2, 8.1, 17.5, 2.4]], [14, [2.1, 9.4, 16.8, -1.5]], [20, [-3.4, 10.6, 19.2, 3.1]], [27, [-4.2, 11.8, 22.4, 6.1]], [35, [-5.8, 12.9, 24.6, 5.4]]],
   DEADLIFT: [[10, [-5.6, -2.1, -8.4, -2.2, -.8, -4.1]], [17, [-7.4, -2.8, -11.2, -3.1, 1.1, -5.2]], [24, [-9.2, -3.3, -13.6, -4.4, 1.4, -7.8]]],
-  BENCH_PRESS: [[13, [3.1, 2.4, 14.6, 8.9]], [22, [4.2, 3, 17.3, 11.2]]],
+  BENCH_PRESS: [[13, [3.1, 14.6]], [22, [4.2, 17.3]]],
 }
 for (const exercise of Object.keys(past) as Exercise[]) for (const [days, values] of past[exercise]) {
   const request = { ...sampleRequests[exercise], measurements: sampleRequests[exercise].measurements.map((m, i) => ({ ...m, reps: m.reps.map((rep, k) => ({ ...rep, value: Math.round(values[i] * [1, .95, 1.06][k] * 100) / 100 })) })) }

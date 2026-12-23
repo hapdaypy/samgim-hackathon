@@ -1,14 +1,10 @@
 {
   "exercise": "BENCH_PRESS",
-  "analyzerVersion": "1.0",
+  "analyzerVersion": "1.1",
   "measurements": [
     { "metric": "WRIST_HEIGHT_DIFF", "phase": "BOTTOM",
       "reps": [{ "timeMs": 1500, "value": 1.8 }, { "timeMs": 4300, "value": -0.9 }, { "timeMs": 7200, "value": 2.2 }] },
-    { "metric": "ELBOW_ANGLE_DIFF", "phase": "BOTTOM",
-      "reps": [{ "timeMs": 1500, "value": 1.4 }, { "timeMs": 4300, "value": 2.1 }, { "timeMs": 7200, "value": 0.8 }] },
     { "metric": "WRIST_HEIGHT_DIFF", "phase": "ASCENT_MID",
-      "reps": [{ "timeMs": 2100, "value": 11.2 }, { "timeMs": 4900, "value": 10.4 }, { "timeMs": 7900, "value": 12.6 }] },
-    { "metric": "ELBOW_ANGLE_DIFF", "phase": "ASCENT_MID",
-      "reps": [{ "timeMs": 2100, "value": 6.8 }, { "timeMs": 4900, "value": 5.9 }, { "timeMs": 7900, "value": 7.3 }] }
+      "reps": [{ "timeMs": 2100, "value": 11.2 }, { "timeMs": 4900, "value": 10.4 }, { "timeMs": 7900, "value": 12.6 }] }
   ]
 }

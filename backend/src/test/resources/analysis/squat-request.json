@@ -1,6 +1,6 @@
 {
   "exercise": "SQUAT",
-  "analyzerVersion": "1.0",
+  "analyzerVersion": "1.1",
   "pain": { "part": "KNEE", "level": 4, "timing": "DURING" },
   "measurements": [
     { "metric": "SHOULDER_TILT", "phase": "BOTTOM",
