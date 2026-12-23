@@ -10,6 +10,8 @@ import com.samgim.common.Cursors;
 import com.samgim.common.NotFound;
 import com.samgim.common.TimeIdCursor;
 import com.samgim.realtime.Connections;
+import com.samgim.review.ReviewRequest;
+import com.samgim.review.ReviewWriter;
 import com.samgim.trainer.TrainerStatusTrigger;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,12 +27,13 @@ class CallService {
     private final ConnectedParticipants connected;
     private final IceServers iceServers;
     private final Connections connections;
+    private final ReviewWriter reviews;
     private final JdbcClient jdbc;
     private final ApplicationEventPublisher events;
 
     CallService(CallRepository calls, CallReader reader, CallLock lock, CallProperties properties,
-                ConnectedParticipants connected, IceServers iceServers, Connections connections, JdbcClient jdbc,
-                ApplicationEventPublisher events) {
+                ConnectedParticipants connected, IceServers iceServers, Connections connections,
+                ReviewWriter reviews, JdbcClient jdbc, ApplicationEventPublisher events) {
         this.calls = calls;
         this.reader = reader;
         this.lock = lock;
@@ -38,6 +41,7 @@ class CallService {
         this.connected = connected;
         this.iceServers = iceServers;
         this.connections = connections;
+        this.reviews = reviews;
         this.jdbc = jdbc;
         this.events = events;
     }
@@ -70,6 +74,23 @@ class CallService {
                 .orElseThrow(NotFound::create);
         finish(call, call.memberId() == userId ? EndReason.MEMBER_ENDED : EndReason.TRAINER_ENDED, now());
         calls.flush();
+        return reader.find(callId).orElseThrow(NotFound::create);
+    }
+
+    /** 통화 상태는 바꾸지 않으므로 이벤트를 보내지 않는다. */
+    @Transactional
+    CallResponse review(long userId, long callId, ReviewRequest body) {
+        var request = body.validated();
+        var call = calls.findForUpdate(callId)
+                .filter(found -> found.memberId() == userId || found.trainerId() == userId)
+                .orElseThrow(NotFound::create);
+        if (call.memberId() != userId) {
+            throw CallErrors.forbidden();
+        }
+        if (call.status() != CallStatusValue.ENDED) {
+            throw CallErrors.invalidState();
+        }
+        reviews.saveForCall(callId, request);
         return reader.find(callId).orElseThrow(NotFound::create);
     }
 

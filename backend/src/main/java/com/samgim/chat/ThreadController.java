@@ -2,6 +2,7 @@ package com.samgim.chat;
 
 import com.samgim.common.CursorPage;
 import com.samgim.common.Role;
+import com.samgim.review.ReviewRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -9,6 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -88,6 +90,12 @@ class ThreadController {
     @PostMapping("/{threadId}/close")
     ThreadResponse end(@AuthenticationPrincipal Jwt jwt, @PathVariable long threadId) {
         return threads.end(userId(jwt), threadId);
+    }
+
+    @PutMapping("/{threadId}/review")
+    ThreadResponse review(@AuthenticationPrincipal Jwt jwt, @PathVariable long threadId,
+                          @RequestBody ReviewRequest request) {
+        return threads.review(userId(jwt), threadId, request);
     }
 
     private static ResponseEntity<SentMessageResponse> respond(ThreadService.Sent sent) {

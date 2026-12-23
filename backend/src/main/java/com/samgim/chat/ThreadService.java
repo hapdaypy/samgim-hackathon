@@ -17,6 +17,8 @@ import com.samgim.common.InvalidInput;
 import com.samgim.common.NotFound;
 import com.samgim.common.Role;
 import com.samgim.common.TimeIdCursor;
+import com.samgim.review.ReviewRequest;
+import com.samgim.review.ReviewWriter;
 import com.samgim.trainer.TrainerDirectory;
 import com.samgim.user.UserRepository;
 import org.springframework.context.ApplicationEventPublisher;
@@ -33,11 +35,12 @@ class ThreadService {
     private final UserRepository users;
     private final TrainerDirectory trainers;
     private final AnalysisDirectory analyses;
+    private final ReviewWriter reviews;
     private final ApplicationEventPublisher events;
 
     ThreadService(ThreadRepository threads, MessageRepository messages, VideoRepository videos, ThreadReader reader,
                   UserRepository users, TrainerDirectory trainers, AnalysisDirectory analyses,
-                  ApplicationEventPublisher events) {
+                  ReviewWriter reviews, ApplicationEventPublisher events) {
         this.threads = threads;
         this.messages = messages;
         this.videos = videos;
@@ -45,6 +48,7 @@ class ThreadService {
         this.users = users;
         this.trainers = trainers;
         this.analyses = analyses;
+        this.reviews = reviews;
         this.events = events;
     }
 
@@ -157,6 +161,17 @@ class ThreadService {
     @Transactional
     ThreadResponse end(long userId, long threadId) {
         var thread = change(userId, threadId, Role.MEMBER, FeedbackThread::end);
+        notifyBoth(thread);
+        return thread;
+    }
+
+    @Transactional
+    ThreadResponse review(long userId, long threadId, ReviewRequest body) {
+        var request = body.validated();
+        var thread = change(userId, threadId, Role.MEMBER, (found, now) -> {
+            found.requireReviewable();
+            reviews.saveForThread(threadId, request);
+        });
         notifyBoth(thread);
         return thread;
     }

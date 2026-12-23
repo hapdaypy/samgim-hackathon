@@ -14,6 +14,7 @@ import com.samgim.common.NotFound;
 import com.samgim.common.Role;
 import com.samgim.common.TimeIdCursor;
 import com.samgim.media.MediaUrls;
+import com.samgim.review.Review;
 import com.samgim.trainer.TrainerSummary;
 import com.samgim.user.UserSummary;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,11 +26,13 @@ class ThreadReader {
             SELECT t.id, t.status, t.answer_limit, t.answers_used, t.close_requested_at, t.close_reason,
                    t.last_message_at, t.created_at, t.member_id, t.trainer_id,
                    member.name AS member_name, trainer.name AS trainer_name, profile.photo_key,
-                   latest.sender_id, latest.text
+                   latest.sender_id, latest.text,
+            """ + Review.COLUMNS + """
             FROM feedback_threads t
             JOIN users member ON member.id = t.member_id
             JOIN users trainer ON trainer.id = t.trainer_id
             LEFT JOIN trainer_profiles profile ON profile.user_id = t.trainer_id
+            LEFT JOIN reviews review ON review.thread_id = t.id
             LEFT JOIN LATERAL (
                 SELECT sender_id, text FROM feedback_messages
                 WHERE thread_id = t.id ORDER BY id DESC LIMIT 1
@@ -108,7 +111,7 @@ class ThreadReader {
                 ThreadStatus.valueOf(row.getString("status")), row.getInt("answer_limit"), row.getInt("answers_used"),
                 instant(row, "close_requested_at"),
                 closeReason == null ? null : CloseReason.valueOf(closeReason), latest,
-                instant(row, "last_message_at"), instant(row, "created_at"));
+                instant(row, "last_message_at"), instant(row, "created_at"), Review.from(row));
     }
 
     private MessageResponse toMessage(ResultSet row) throws SQLException {
