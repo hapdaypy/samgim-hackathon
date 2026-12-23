@@ -33,7 +33,8 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 - 화면은 앱 안에 들어 있으므로 화면을 고치면 앱도 다시 빌드해 설치합니다.
 - 접속할 서버는 `.env.app`의 `VITE_API_BASE_URL`입니다. HTTPS 주소여야 합니다.
 - 서버의 `CORS_ALLOWED_ORIGIN`에 `https://localhost`(앱 화면의 주소)를 더하고, `PUBLIC_BASE_URL`에 서버 주소를 넣어야 합니다.
-- 앱에서만 다른 동작은 `src/native.ts`에 있습니다. 로그인 토큰은 Keystore로 암호화해 저장하고, 화면 공유 버튼은 숨깁니다.
+- 앱에서만 다른 동작은 `src/native.ts`에 있습니다. 로그인 토큰은 Keystore로 암호화해 저장하고, 화면 공유 버튼과 맨 아래 사이트 정보(`Footer`)는 숨깁니다.
+- 앱에서만 다른 모양은 Tailwind의 `app:`(예: `app:max-md:h-14`)과 `src/index.css`의 `.app`으로 씁니다.
 - 카카오 로그인은 휴대전화 브라우저에서 하고 웹의 `/auth/kakao`를 거쳐 앱으로 돌아옵니다. 웹도 이 코드가 들어간 버전으로 배포돼 있어야 하고, 앱을 빌드할 때 `VITE_KAKAO_REST_API_KEY`가 필요합니다.
 - 푸시 알림이 없어서 앱을 닫으면 통화 요청을 받지 못합니다.
 - iOS와 스토어용 서명은 아직 없습니다.

@@ -37,7 +37,7 @@ export function Button({children, onClick, kind = 'primary', type = 'button', di
   return <button type={type} disabled={disabled} aria-pressed={pressed} onClick={onClick} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:bg-[#e9edf4] disabled:text-muted ${colors[kind]}`}>{children}</button>
 }
 export function Title({title, desc, children}: {title: string; desc?: string; children?: ReactNode}) {
-  return <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-[30px] font-extrabold tracking-[-.04em] sm:text-[36px]">{title}</h1>{desc && <p className="mt-1.5 text-base text-muted">{desc}</p>}</div>{children}</div>
+  return <div className="mb-7 flex flex-wrap items-end justify-between gap-4 app:max-md:mb-5 app:max-md:gap-3"><div><h1 className="text-[30px] font-extrabold tracking-[-.04em] sm:text-[36px] app:max-md:text-[25px]">{title}</h1>{desc && <p className="mt-1.5 text-base text-muted app:max-md:mt-1 app:max-md:text-[15px]">{desc}</p>}</div>{children}</div>
 }
 export function SectionTitle({title, action, onClick}: {title: string; action?: string; onClick?: () => void}) {
   return <div className="mb-3 flex min-h-11 items-center justify-between gap-2"><h2 className="text-[22px] font-extrabold tracking-[-.035em]">{title}</h2>{action && <button onClick={onClick} className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-muted hover:text-brand-dark">{action}<Icon name="chevron" size={15}/></button>}</div>
