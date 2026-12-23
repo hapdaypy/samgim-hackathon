@@ -4,8 +4,8 @@ import { checkVideo, MAX_VIDEO_SECONDS, PoseError, readFirstPose, readPoses, ske
 import type { AnalysisProgress, FirstPose, PoseTrack } from './pose-analysis'
 import { analyzeExercise, describe, directionNames, exerciseNames, exercisePlan, levelNames, metricNames, painParts, painTimings, phaseName, summarize, thresholds, toRequest, valueText } from './imbalance'
 import type { Analysis, AnalysisSummary, Direction, Exercise, Issue, Level, Measurement, Pain, PainPart, PainTiming, Problem } from './imbalance'
-import { ApiError, createAnalysis, getAnalysis, isDemo, isSample, listAnalyses, sampleOf } from './analysis-api'
-import { acceptLabel, allCoaches, answering, answers, answersLeft, approved, callReviewable, callStatusNames, clipSeconds, coaches, coachList, creditCost, creditText, ended, kindLabel, memberName, needsReply, openCall, priceMissing, refunded, requestLabel, reviewable, sameClip, sportText, threadLabel } from './model'
+import { ApiError, createAnalysis, getAnalysis, listAnalyses } from './analysis-api'
+import { acceptLabel, answering, answers, answersLeft, approved, callReviewable, callStatusNames, clipSeconds, coaches, coachList, creditCost, creditText, ended, kindLabel, memberName, needsReply, openCall, priceMissing, refunded, requestLabel, reviewable, sameClip, sportText, threadLabel } from './model'
 import type { ActiveCall, AnalysisRef, AutoMatch, CallDraft, CallRequest, CallStatus, Clip, Coach, Coaching, Matching as MatchingView, Member, Report, Review, Thread, TrainerRequest } from './model'
 import type { AnswerDraft, MessageDraft, SendOptions, SignInValues } from './store'
 import { ago, Avatar, Button, dateText, Empty, field, Icon, Logo, MemberBadge, photoProblem, section, SectionTitle, Status, Title } from './ui'
@@ -19,7 +19,6 @@ import { INQUIRY_FORM } from './links'
 import { CreditButton, CreditContext, CreditCost, CreditDialog, CreditHistory, EarningsPage, useShortage } from './credit'
 import { ReportButton, ReportContext, ReportDialog } from './support'
 import type { ReportTarget } from './admin-model'
-import { useDemoStore } from './demo-store'
 import { useServerStore } from './server/store'
 import { LiveVideo, useLiveCall } from './server/call-screen'
 import { useAttached } from './use-attached'
@@ -27,20 +26,18 @@ import { errorText, useAction } from './use-action'
 
 const measurementTitle = '불균형 측정'
 const nav = [{ id: 'home', label: '홈', icon: 'home' }, { id: 'analysis', label: measurementTitle, icon: 'scan' }, { id: 'trainers', label: '트레이너', icon: 'people' }, { id: 'chat', label: '피드백 채팅', icon: 'chat' }, { id: 'profile', label: '마이페이지', icon: 'user' }] as const
-// 모은 크레딧은 서버 API가 아직 없어서 체험 모드에만 있어요.
-const trainerNav = [{ id: 'studio', label: '요청함', icon: 'inbox' }, { id: 'replies', label: '채팅', icon: 'chat' }, { id: 'calls', label: '영상통화', icon: 'video' }, ...(isDemo ? [{ id: 'earnings', label: '크레딧', icon: 'coin' }] as const : []), { id: 'settings', label: '프로필', icon: 'user' }] as const
+const trainerNav = [{ id: 'studio', label: '요청함', icon: 'inbox' }, { id: 'replies', label: '채팅', icon: 'chat' }, { id: 'calls', label: '영상통화', icon: 'video' }, { id: 'earnings', label: '크레딧', icon: 'coin' }, { id: 'settings', label: '프로필', icon: 'user' }] as const
 const waitingNav = [{ id: 'studio', label: '승인 상태', icon: 'clock' }, { id: 'settings', label: '프로필', icon: 'user' }] as const
-type Page = AdminPage | 'admin' | typeof nav[number]['id'] | typeof trainerNav[number]['id'] | 'result' | 'trainer' | 'matching' | 'call' | 'summary' | 'studio' | 'auth'
+type Page = AdminPage | typeof nav[number]['id'] | typeof trainerNav[number]['id'] | 'result' | 'trainer' | 'matching' | 'call' | 'summary' | 'studio' | 'auth'
 type Go = (page: Page) => void
-// 관리자 화면은 서버 API가 아직 없어서 체험 모드에서만 열려요.
-const pageIds: string[] = [...(isDemo ? ['admin', ...adminNav.map(x => x.id)] : []), ...nav.map(x => x.id), ...trainerNav.map(x => x.id), 'result', 'trainer', 'matching', 'call', 'summary', 'studio', 'auth']
+// 관리자 화면은 아직 서버에 연결하지 않아서 주소로도 열리지 않아요. 연결하면 pageIds에 넣어요.
+const pageIds: string[] = [...nav.map(x => x.id), ...trainerNav.map(x => x.id), 'result', 'trainer', 'matching', 'call', 'summary', 'studio', 'auth']
 const currentPage = () => { const hash = window.location.hash.slice(1); return (pageIds.includes(hash) ? hash : 'home') as Page }
 const exercises = Object.keys(exerciseNames) as Exercise[]
 const sports = exercises.map(e => exerciseNames[e])
 const money = (value: number) => `${value.toLocaleString('ko-KR')}원`
-// 체험 모드에서는 가격을 크레딧으로 보여줘요.
-const priceText = (won: number) => !isDemo ? money(won) : won ? creditText(won) : '무료'
-const priceNotice = isDemo ? '요청할 때 크레딧을 쓰고, 거절되거나 취소하면 돌려받아요.' : '가격은 안내용이에요. 이 앱에서는 결제하지 않아요.'
+const priceText = (credits: number) => credits ? creditText(credits) : '무료'
+const priceNotice = '요청할 때 크레딧을 쓰고, 거절되거나 취소하면 돌려받아요.'
 const timeLabel = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
 const filming: Record<Exercise, { from: string; ready: string; frame: string }> = {
   SQUAT: { from: '뒤에서', ready: '바로 선 자세로 1~2초 있다가 시작하세요', frame: '카메라를 몸 뒤쪽 가운데에 두고, 머리부터 발끝까지 담아 주세요' },
@@ -111,7 +108,7 @@ const issueText = (issues:Issue[]) => issues.length?[...new Set(issues.map(descr
 const percentBase = (m:Measurement) => m.metric==='WRIST_HEIGHT_DIFF'?'양손 간격':'어깨너비'
 const measureUnit = (m:Measurement) => m.unit==='PERCENT'?`${percentBase(m)}의 ${valueText(m)}`:valueText(m)
 function ReportList({reports, open}: {reports:AnalysisSummary[]; open:(id:number)=>void}) {
-  return reports.length ? <div className={`${section} divide-y divide-line overflow-hidden`}>{reports.map(r => <button key={r.id} onClick={() => open(r.id)} className="flex min-h-[76px] w-full items-center gap-3 px-4 py-3 text-left hover:bg-page sm:px-5"><SportFigure sport={exerciseNames[r.exercise]} className="h-10 w-13 shrink-0 text-brand-dark"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2.5"><strong className="text-[15px]">{exerciseNames[r.exercise]}</strong><Status value={levelNames[r.overallLevel]}/></span><span className="mt-0.5 block truncate text-sm">{issueText(r.issues)}</span><span className="block text-[13px] text-muted">{dateText(r.createdAt)}, {r.repCount}회 반복{isSample(r)?', 예시':''}</span></span><Icon name="chevron" size={16} className="shrink-0 text-muted"/></button>)}</div> : <Empty text="아직 측정 기록이 없어요. 운동 영상 한 편으로 시작해 보세요."/>
+  return reports.length ? <div className={`${section} divide-y divide-line overflow-hidden`}>{reports.map(r => <button key={r.id} onClick={() => open(r.id)} className="flex min-h-[76px] w-full items-center gap-3 px-4 py-3 text-left hover:bg-page sm:px-5"><SportFigure sport={exerciseNames[r.exercise]} className="h-10 w-13 shrink-0 text-brand-dark"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2.5"><strong className="text-[15px]">{exerciseNames[r.exercise]}</strong><Status value={levelNames[r.overallLevel]}/></span><span className="mt-0.5 block truncate text-sm">{issueText(r.issues)}</span><span className="block text-[13px] text-muted">{dateText(r.createdAt)}, {r.repCount}회 반복</span></span><Icon name="chevron" size={16} className="shrink-0 text-muted"/></button>)}</div> : <Empty text="아직 측정 기록이 없어요. 운동 영상 한 편으로 시작해 보세요."/>
 }
 function SportFigure({sport,className=''}: {sport:string; className?:string}) {
   const [head,body,plate]=({
@@ -188,12 +185,12 @@ function Home({go,reports,open,coach,loggedOut}: {go:Go; reports:AnalysisSummary
       <div className="relative bg-white px-6 pt-7 pb-8 sm:px-10 lg:self-center lg:bg-transparent lg:py-12 lg:pr-0 lg:pb-20 lg:pl-14">
         <h1 className="text-[31px] leading-[1.22] font-extrabold tracking-[-.045em] sm:text-[48px]">왼쪽과 오른쪽,<br/>같이 움직이고 있나요?</h1>
         <p className="mt-4 max-w-[380px] text-base leading-relaxed text-[#414b5e]">운동 영상 한 편이면 충분해요. 어느 쪽으로 치우쳤는지 확인하고 트레이너에게 바로 물어보세요.</p>
-        <div className="mt-7 flex flex-wrap gap-2.5"><button onClick={()=>go('analysis')} className="min-h-13 rounded-xl bg-brand px-6 text-base font-bold text-white hover:bg-brand-dark">내 자세 측정하기</button><button onClick={()=>open(sampleOf('SQUAT').id)} className="min-h-13 rounded-xl bg-white px-5 text-base font-bold ring-1 ring-[#b9c5de] hover:bg-page">예시 결과 보기</button></div>
+        <div className="mt-7 flex flex-wrap gap-2.5"><button onClick={()=>go('analysis')} className="min-h-13 rounded-xl bg-brand px-6 text-base font-bold text-white hover:bg-brand-dark">내 자세 측정하기</button></div>
       </div>
     </section>
     <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-6">
       <section><SectionTitle title="최근 측정" action="전체 보기" onClick={() => go('profile')}/>
-        {latest?<div className={`${section} grid items-center gap-x-6 p-5 sm:grid-cols-[minmax(0,1fr)_230px] sm:p-6`}><div><p className="text-sm text-muted">{dateText(latest.createdAt)} {exerciseNames[latest.exercise]}, {latest.repCount}회 반복{isSample(latest)?', 예시':''}</p><h3 className="mt-1 text-[26px] leading-tight font-extrabold tracking-[-.04em]">{latest.overallLevel==='BALANCED'?'좌우가 균형이에요':latest.overallLevel==='SLIGHT'?'약간 치우쳐 있어요':'뚜렷하게 치우쳐 있어요'}</h3>{latest.issues.length>0&&<ul className="mt-4 space-y-2">{latest.issues.map(i=><li key={i.metric+i.phase} className="flex items-start gap-2.5 text-[15px] font-semibold"><span aria-hidden="true" style={{background:i.direction?sideColor[i.direction]:'#8fa0bd'}} className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"/>{describe(i)}</li>)}</ul>}<div className="mt-5"><Button kind="secondary" onClick={()=>open(latest.id)}>결과 자세히 보기</Button></div></div><PostureFigure exercise={latest.exercise} issues={latest.issues} className="mx-auto mt-4 w-full max-w-[230px] sm:mt-0"/></div>:<div className={`${section} grid justify-items-start gap-4 p-6`}><p className="text-[15px] text-muted">아직 측정 기록이 없어요. 스쿼트 영상 한 편으로 시작해 보세요.</p><Button onClick={()=>go('analysis')}>내 자세 측정하기</Button></div>}
+        {latest?<div className={`${section} grid items-center gap-x-6 p-5 sm:grid-cols-[minmax(0,1fr)_230px] sm:p-6`}><div><p className="text-sm text-muted">{dateText(latest.createdAt)} {exerciseNames[latest.exercise]}, {latest.repCount}회 반복</p><h3 className="mt-1 text-[26px] leading-tight font-extrabold tracking-[-.04em]">{latest.overallLevel==='BALANCED'?'좌우가 균형이에요':latest.overallLevel==='SLIGHT'?'약간 치우쳐 있어요':'뚜렷하게 치우쳐 있어요'}</h3>{latest.issues.length>0&&<ul className="mt-4 space-y-2">{latest.issues.map(i=><li key={i.metric+i.phase} className="flex items-start gap-2.5 text-[15px] font-semibold"><span aria-hidden="true" style={{background:i.direction?sideColor[i.direction]:'#8fa0bd'}} className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"/>{describe(i)}</li>)}</ul>}<div className="mt-5"><Button kind="secondary" onClick={()=>open(latest.id)}>결과 자세히 보기</Button></div></div><PostureFigure exercise={latest.exercise} issues={latest.issues} className="mx-auto mt-4 w-full max-w-[230px] sm:mt-0"/></div>:<div className={`${section} grid justify-items-start gap-4 p-6`}><p className="text-[15px] text-muted">아직 측정 기록이 없어요. 스쿼트 영상 한 편으로 시작해 보세요.</p><Button onClick={()=>go('analysis')}>내 자세 측정하기</Button></div>}
       </section>
       <section className="flex flex-col"><SectionTitle title="지금 연결되는 트레이너" action="전체 보기" onClick={() => go('trainers')}/>
         <div className={`${section} flex flex-1 flex-col divide-y divide-line overflow-hidden`}>{!online.length&&<p className="p-5 text-[15px] text-muted">{loggedOut?'로그인하면 지금 연결되는 코치를 볼 수 있어요.':'지금 연결되는 코치가 없어요. 채팅으로 먼저 물어볼 수 있어요.'}</p>}{online.slice(0,2).map(c => <button key={c.id} onClick={() => coach(c.id)} className="flex flex-1 items-center gap-4 p-5 text-left hover:bg-page"><Avatar id={c.id} size="h-18 w-18"/><span className="min-w-0 flex-1"><strong className="block text-lg tracking-[-.02em]">{c.name} 코치</strong><span className="block text-sm text-muted">{sportText(c.specialties)}</span><span className="mt-1 block truncate text-sm text-muted">{c.certification}</span></span><Icon name="chevron" size={18} className="shrink-0 text-muted"/></button>)}</div>
@@ -279,35 +276,31 @@ function BodyMap({part,select}: {part?:PainPart; select:(part:PainPart)=>void}) 
     {bodyParts.map((p,i) => <button key={p.id} type="button" aria-label={`${side} ${painParts[p.id]}`} title={painParts[p.id]} aria-pressed={part===p.id} onClick={() => select(p.id)} style={{left:`${p.x + (i%2 ? 17 : -1)}%`,top:`${p.y/1.95}%`}} className="absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full"><span className={`h-3 w-3 rounded-full border-2 border-white ring-1 ring-brand ${part===p.id?'bg-brand':'bg-[#8fa9ff]'}`}/></button>)}
   </div><span className="text-sm font-bold">{side}</span></div>)}</div>
 }
-// 임시: 영상이나 선택 없이도 다음 단계로 넘어가는 버튼. 서버 주소를 넣으면 사라지고, 필요 없으면 false로 바꾼다.
-const allowSkip = isDemo
 type Step = 'exercise'|'video'|'sides'|'pain'
 const wizardSteps:{id:Step;label:string}[] = [{id:'exercise',label:'운동 종목'},{id:'video',label:'운동 영상'},{id:'sides',label:'좌우 확인'},{id:'pain',label:'통증 기록'}]
 // 첫 장면의 양 어깨(벤치프레스는 양손)에 왼쪽·오른쪽을 표시해 실제 몸과 맞는지 물어봐요.
-function SideCheck({exercise,pose,mirrored,choose}: {exercise:Exercise;pose?:FirstPose;mirrored?:boolean;choose:(mirrored:boolean)=>void}) {
-  const bench=exercise==='BENCH_PRESS'
-  const sample=bench?{left:{x:.32,y:.25},right:{x:.68,y:.25}}:{left:{x:.41,y:.28},right:{x:.59,y:.28}}
-  const spots=pose??sample, flip=mirrored===true
-  const tag=(spot:{x:number;y:number},isLeft:boolean)=>{const left=isLeft!==flip;return <span style={{left:`${100*spot.x}%`,top:`${100*spot.y}%`,background:left?sideColor.LEFT:'#c9400f'}} className={`absolute -translate-y-1/2 rounded-full px-3.5 py-1.5 text-[15px] font-extrabold whitespace-nowrap text-white ring-3 ring-white ${spot.x<(spots.left.x+spots.right.x)/2?'-translate-x-full':''}`}>{left?'왼쪽':'오른쪽'}</span>}
-  return <div className="grid items-center gap-6 md:grid-cols-[minmax(0,1fr)_260px]"><div className="flex justify-center overflow-hidden rounded-2xl bg-[#dde5f7]"><div className="relative w-full" style={pose?{aspectRatio:pose.aspectRatio,maxWidth:`${360*pose.aspectRatio}px`}:{aspectRatio:1.25,maxWidth:'450px'}}>{pose?<img src={pose.image} alt="영상의 첫 장면" className="h-full w-full"/>:bench?<PostureFigure exercise={exercise} issues={[]} className="h-full w-full p-3"/>:<SquatFigure depth={0}/>}{tag(spots.left,true)}{tag(spots.right,false)}</div></div>
+function SideCheck({pose,mirrored,choose}: {pose:FirstPose;mirrored?:boolean;choose:(mirrored:boolean)=>void}) {
+  const flip=mirrored===true
+  const tag=(spot:{x:number;y:number},isLeft:boolean)=>{const left=isLeft!==flip;return <span style={{left:`${100*spot.x}%`,top:`${100*spot.y}%`,background:left?sideColor.LEFT:'#c9400f'}} className={`absolute -translate-y-1/2 rounded-full px-3.5 py-1.5 text-[15px] font-extrabold whitespace-nowrap text-white ring-3 ring-white ${spot.x<(pose.left.x+pose.right.x)/2?'-translate-x-full':''}`}>{left?'왼쪽':'오른쪽'}</span>}
+  return <div className="grid items-center gap-6 md:grid-cols-[minmax(0,1fr)_260px]"><div className="flex justify-center overflow-hidden rounded-2xl bg-[#dde5f7]"><div className="relative w-full" style={{aspectRatio:pose.aspectRatio,maxWidth:`${360*pose.aspectRatio}px`}}><img src={pose.image} alt="영상의 첫 장면" className="h-full w-full"/>{tag(pose.left,true)}{tag(pose.right,false)}</div></div>
     <div role="group" aria-label="좌우가 맞는지 선택" className="grid gap-2.5">{[{value:false,title:'맞아요',text:'표시된 쪽이 내 몸과 같아요'},{value:true,title:'반대예요',text:'영상의 좌우가 뒤집혀 있어요'}].map(o=><button key={o.title} type="button" aria-pressed={mirrored===o.value} onClick={()=>choose(o.value)} className={`rounded-2xl border-2 px-5 py-4 text-left ${mirrored===o.value?'border-brand bg-[#f1f4ff]':'border-line hover:border-[#b9c7ee]'}`}><strong className="block text-lg tracking-[-.02em]">{o.title}</strong><span className="text-sm text-muted">{o.text}</span></button>)}</div></div>
 }
-function Wizard({finish, preview, verify}: {finish:(r:Report)=>void; preview:(r:Report)=>void; verify:()=>Promise<void>}) {
-  const [step,setStep]=useState<Step>('exercise'),[exercise,setExercise]=useState<Exercise>(),[clip,setClip]=useState<Clip>(),[source,setSource]=useState<'file'|'camera'|'sample'>('file'),[camera,setCamera]=useState(false)
+function Wizard({finish, verify}: {finish:(r:Report)=>void; verify:()=>Promise<void>}) {
+  const [step,setStep]=useState<Step>('exercise'),[exercise,setExercise]=useState<Exercise>(),[clip,setClip]=useState<Clip>(),[source,setSource]=useState<'file'|'camera'>('file'),[camera,setCamera]=useState(false)
   const [pose,setPose]=useState<FirstPose>(),[mirrored,setMirrored]=useState<boolean>(),[pain,setPain]=useState<{part?:PainPart;level:number;timing:PainTiming}>({level:5,timing:'DURING'})
   const [progress,setProgress]=useState<AnalysisProgress>(),[problems,setProblems]=useState<Problem[]>([]),[error,setError]=useState(''),[attempt,setAttempt]=useState(0)
   const task=useRef<AbortController|null>(null), url=useRef<string|undefined>(undefined)
-  const busy=!!progress, sample=source==='sample', index=wizardSteps.findIndex(s=>s.id===step)
+  const busy=!!progress, index=wizardSteps.findIndex(s=>s.id===step)
   useEffect(()=>()=>{task.current?.abort();if(url.current)URL.revokeObjectURL(url.current)},[])
   useEffect(()=>{
-    if(step!=='sides'||!exercise||sample||pose||!clip?.url)return
+    if(step!=='sides'||!exercise||pose||!clip?.url)return
     const controller=new AbortController()
     setError('')
     readFirstPose(clip.url,exercise,controller.signal).then(p=>{if(!controller.signal.aborted)setPose(p)},e=>{if(!controller.signal.aborted)setError(e instanceof PoseError?e.message:'첫 장면을 읽지 못했어요. 다시 시도해 주세요.')})
     return ()=>controller.abort()
-  },[step,exercise,sample,pose,clip,attempt])
+  },[step,exercise,pose,clip,attempt])
   useEffect(()=>{window.scrollTo(0,0)},[step])
-  function changeClip(next?:Clip,from:'file'|'camera'|'sample'='file'){
+  function changeClip(next?:Clip,from:'file'|'camera'='file'){
     if(url.current)URL.revokeObjectURL(url.current)
     url.current=next?.url;setClip(next);setSource(from);setPose(undefined);setMirrored(from==='camera'?false:undefined);setCamera(false);setProblems([]);setError('')
   }
@@ -324,14 +317,8 @@ function Wizard({finish, preview, verify}: {finish:(r:Report)=>void; preview:(r:
     task.current=controller;setProblems([]);setError('')
     const record:Pain|undefined=pain.part?{part:pain.part,level:pain.level,timing:pain.timing}:undefined
     try {
-      if(sample){
-        for(let percent=0;percent<100;percent+=5){setProgress({percent,label:'영상에서 관절을 찾는 중'});await new Promise(resolve=>window.setTimeout(resolve,60));signal.throwIfAborted()}
-        setProgress({label:'판정과 피드백을 만드는 중'})
-        await new Promise(resolve=>window.setTimeout(resolve,1200));signal.throwIfAborted()
-        preview({...sampleOf(exercise),pain:record??null});return
-      }
       // 영상을 다 분석한 뒤에야 로그인이 끝난 것을 알게 되지 않도록 먼저 확인해요.
-      if(!isDemo){setProgress({label:'로그인 확인 중'});await verify();signal.throwIfAborted()}
+      setProgress({label:'로그인 확인 중'});await verify();signal.throwIfAborted()
       const read=await readPoses(clip.url!,exercise,!!mirrored,p=>{if(!signal.aborted)setProgress(p)},signal)
       const measured=analyzeExercise(exercise,read.frames,{width:read.width,height:read.height,mirrored:!!mirrored})
       if(!measured.ok){setProblems(measured.problems);return}
@@ -344,12 +331,6 @@ function Wizard({finish, preview, verify}: {finish:(r:Report)=>void; preview:(r:
       if(!signal.aborted)setError(e instanceof PoseError||e instanceof ApiError?e.message:'측정을 마치지 못했어요. 인터넷을 확인하고 다시 시도해 주세요.')
     } finally {if(task.current===controller){task.current=null;setProgress(undefined)}}
   }
-  function skip(){
-    if(step==='exercise'){setExercise('SQUAT');setStep('video')}
-    else if(step==='video'){changeClip({name:'예시 영상'},'sample');setStep('sides')}
-    else if(step==='sides'){if(!sample&&!pose)setSource('sample');setError('');setMirrored(mirrored??false);setStep('pain')}
-    else if(exercise)preview(sampleOf(exercise))
-  }
   const guide=exercise&&filming[exercise]
   const heading={exercise:'어떤 운동을 측정할까요?',video:`${guide?.from} 찍은 영상 한 편을 준비해 주세요`,sides:'내 몸의 왼쪽·오른쪽과 맞나요?',pain:'운동 중 불편한 부위가 있나요?'}[step]
   const detail={exercise:'종목마다 찍는 방향과 측정하는 항목이 달라요.',video:'30초 이하 영상이면 돼요. 영상은 이 브라우저에서만 분석하고 어디에도 저장하지 않아요.',sides:'셀카처럼 좌우가 뒤집힌 영상이 있어서 확인해요. 틀리면 왼쪽과 오른쪽 결과가 바뀌어요.',pain:'고르지 않아도 돼요. 기록으로만 남고 측정 결과에는 영향을 주지 않아요.'}[step]
@@ -361,15 +342,15 @@ function Wizard({finish, preview, verify}: {finish:(r:Report)=>void; preview:(r:
     {step==='video'&&exercise&&guide&&<div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div><div className="flex aspect-[4/3] items-end justify-center overflow-hidden rounded-2xl bg-[#dde5f7]">{exercise==='SQUAT'?<SquatFigure depth={0}/>:<PostureFigure exercise={exercise} issues={[]} className="h-full p-3"/>}</div>
         <ol className="mt-4 space-y-3">{[guide.frame,guide.ready,'1회 이상 끝까지 반복해 주세요','운동하는 사람만 나오게 찍어 주세요'].map((t,i)=><li key={t} className="flex gap-3 text-[15px]"><span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#e3eaff] text-[13px] font-bold text-brand-dark">{i+1}</span>{t}</li>)}</ol></div>
-      <div className="space-y-3">{sample?<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#edf2ff] p-4"><span className="flex items-center gap-2 text-sm font-bold text-brand-dark"><Icon name="check"/>{exerciseNames[exercise]} 예시 영상</span><Button kind="secondary" onClick={()=>changeClip()}>변경</Button></div>:camera&&!clip?<><Camera onSave={c=>changeClip(c,'camera')}/><Button kind="ghost" onClick={()=>setCamera(false)}>파일로 올리기</Button></>:<Upload clip={clip} onChange={c=>changeClip(c)} label="운동 영상 올리기"/>}
-        {!clip&&!camera&&<><div className="grid"><Button kind="secondary" onClick={()=>setCamera(true)}><Icon name="video" size={17}/>지금 촬영하기</Button></div><div className="border-t border-line pt-4"><p className="text-[15px] font-bold">찍어 둔 영상이 없나요?</p><p className="mt-0.5 mb-3 text-sm text-muted">예시 영상으로 측정 과정을 그대로 체험할 수 있어요.</p><Button kind="secondary" onClick={()=>changeClip({name:'예시 영상'},'sample')}>예시 영상으로 체험하기</Button></div></>}</div>
+      <div className="space-y-3">{camera&&!clip?<><Camera onSave={c=>changeClip(c,'camera')}/><Button kind="ghost" onClick={()=>setCamera(false)}>파일로 올리기</Button></>:<Upload clip={clip} onChange={c=>changeClip(c)} label="운동 영상 올리기"/>}
+        {!clip&&!camera&&<div className="grid"><Button kind="secondary" onClick={()=>setCamera(true)}><Icon name="video" size={17}/>지금 촬영하기</Button></div>}</div>
     </div>}
-    {step==='sides'&&exercise&&(sample||pose?<SideCheck exercise={exercise} pose={pose} mirrored={mirrored} choose={setMirrored}/>:!error&&<div role="status" className="grid min-h-56 place-content-center justify-items-center gap-3 rounded-2xl bg-page text-[15px] text-muted"><span className="h-8 w-8 rounded-full border-4 border-line border-t-brand motion-safe:animate-spin"/>영상 첫 장면에서 {exercise==='BENCH_PRESS'?'양손':'어깨'} 위치를 찾고 있어요</div>)}
+    {step==='sides'&&exercise&&(pose?<SideCheck pose={pose} mirrored={mirrored} choose={setMirrored}/>:!error&&<div role="status" className="grid min-h-56 place-content-center justify-items-center gap-3 rounded-2xl bg-page text-[15px] text-muted"><span className="h-8 w-8 rounded-full border-4 border-line border-t-brand motion-safe:animate-spin"/>영상 첫 장면에서 {exercise==='BENCH_PRESS'?'양손':'어깨'} 위치를 찾고 있어요</div>)}
     {step==='pain'&&<fieldset disabled={busy} className="grid gap-6 md:grid-cols-2"><legend className="sr-only">선택 통증 기록</legend><BodyMap part={pain.part} select={part=>setPain({...pain,part:pain.part===part?undefined:part})}/><div className="space-y-4"><div className="flex flex-wrap gap-1.5">{bodyParts.map(p=><Button key={p.id} kind={p.id===pain.part?'primary':'secondary'} pressed={p.id===pain.part} onClick={()=>setPain({...pain,part:pain.part===p.id?undefined:p.id})}>{painParts[p.id]}</Button>)}</div>{pain.part&&<><label className="block text-sm font-bold">통증 정도 {pain.level} / 10<input className="block min-h-11 w-full accent-brand" type="range" min={1} max={10} value={pain.level} onChange={e=>setPain({...pain,level:+e.target.value})}/></label><label className="block text-sm font-bold">언제 아팠나요?<select className={`${field} mt-1`} value={pain.timing} onChange={e=>setPain({...pain,timing:e.target.value as PainTiming})}>{(Object.keys(painTimings) as PainTiming[]).map(v=><option key={v} value={v}>{painTimings[v]}</option>)}</select></label></>}</div></fieldset>}
     {progress&&<div className="mt-6 rounded-2xl bg-navy p-5 text-white"><div className="flex items-center justify-between gap-3"><p role="status" className="text-[17px] font-bold">{progress.label}</p>{progress.percent!==undefined&&<strong className="tabular-nums">{progress.percent}%</strong>}</div><progress aria-label="측정 진행률" max={100} value={progress.percent} className="mt-3 block w-full accent-[#6f90ff]"/><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-[#c8d3e6]">{progress.percent===undefined?'최대 15초쯤 걸려요. 화면을 닫지 말아 주세요.':'영상 길이에 따라 1분 넘게 걸릴 수 있어요.'}</p><button type="button" onClick={()=>{task.current?.abort();task.current=null;setProgress(undefined)}} className="min-h-11 rounded-xl px-4 text-sm font-bold hover:bg-white/10">측정 취소</button></div></div>}
     {problems.length>0&&<div role="alert" className="mt-6 rounded-2xl border-2 border-[#f3c1c6] bg-[#fff6f7] p-5"><p className="text-lg font-extrabold">이 영상으로는 측정할 수 없어요</p><ul className="mt-3 space-y-3">{problems.map(p=><li key={p.reason} className="text-[15px]"><strong className="block text-[#b92531]">{p.reason}</strong>{p.fix}</li>)}</ul><div className="mt-4"><Button onClick={retake}>영상 다시 준비하기</Button></div></div>}
     {error&&<div role="alert" className="mt-6 rounded-2xl border-2 border-[#f3c1c6] bg-[#fff6f7] p-5"><p className="text-[15px] font-bold text-[#b92531]">{error}</p><div className="mt-3 flex flex-wrap gap-2">{step==='sides'&&<Button kind="secondary" onClick={()=>{setError('');setAttempt(attempt+1)}}>다시 시도</Button>}<Button kind="secondary" onClick={retake}>영상 다시 준비하기</Button></div></div>}
-    <div className="mt-8 flex justify-between gap-2"><Button kind="secondary" disabled={index===0||busy} onClick={()=>move(-1)}>이전</Button><div className="flex flex-wrap justify-end gap-2">{allowSkip&&!busy&&(blocked||!!error||problems.length>0)&&<Button kind="ghost" onClick={skip}>{step==='pain'?'예시 결과로 넘어가기':'임시로 넘어가기'}</Button>}{step==='pain'?<Button disabled={busy||problems.length>0} onClick={()=>void start()}>{busy?'측정 중':pain.part?'측정 시작':'통증 없이 측정 시작'}</Button>:<Button disabled={blocked} onClick={()=>move(1)}>다음</Button>}</div></div>
+    <div className="mt-8 flex justify-between gap-2"><Button kind="secondary" disabled={index===0||busy} onClick={()=>move(-1)}>이전</Button><div className="flex flex-wrap justify-end gap-2">{step==='pain'?<Button disabled={busy||problems.length>0} onClick={()=>void start()}>{busy?'측정 중':pain.part?'측정 시작':'통증 없이 측정 시작'}</Button>:<Button disabled={blocked} onClick={()=>move(1)}>다음</Button>}</div></div>
   </div></>
 }
 
@@ -414,7 +395,7 @@ function PoseOverlay({video,track,focus}: {video:HTMLVideoElement; track:PoseTra
   },[video,track,focus])
   return <canvas aria-hidden="true" ref={canvas} className="pointer-events-none absolute inset-0 h-full w-full"/>
 }
-function MediaPanel({clip,label,clock,playing,track,focus,bottoms,example=true,onFail}: {clip?:Clip;label:string;clock:number;playing:boolean;track?:PoseTrack;focus?:Measurement;bottoms?:number[];example?:boolean;onFail?:()=>void}) {
+function MediaPanel({clip,label,clock,playing,track,focus,onFail}: {clip?:Clip;label:string;clock:number;playing:boolean;track?:PoseTrack;focus?:Measurement;onFail?:()=>void}) {
   const video=useRef<HTMLVideoElement>(null)
   const [overlayVideo,setOverlayVideo]=useState<HTMLVideoElement>()
   const [error,setError]=useState(false)
@@ -422,7 +403,7 @@ function MediaPanel({clip,label,clock,playing,track,focus,bottoms,example=true,o
   useEffect(()=>{const v=video.current;if(v&&v.readyState>=1&&Math.abs(v.currentTime-clock)>(playing?.20:.04))v.currentTime=Math.min(clock,Number.isFinite(v.duration)?v.duration:clock)},[clock,playing])
   useEffect(()=>{const v=video.current; if(v) {if(playing) void v.play().catch(()=>{}); else v.pause()}},[playing,clip?.url])
   return <div className="relative isolate flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-[#0c1726] text-white">
-    {clip?.url && !error ? <video aria-label={label} ref={video} src={clip.url} muted playsInline onError={()=>{setError(true);onFail?.()}} onLoadedMetadata={e=>{const v=e.currentTarget;v.currentTime=Math.min(clock,v.duration);setOverlayVideo(v)}} className="absolute inset-0 h-full w-full object-contain"/> : example&&!error ? <div className="absolute inset-0 -z-10 bg-[#dde5f7] pt-2"><SquatFigure depth={bottoms?Math.max(0,...bottoms.map(b=>Math.abs(clock-b)<1.4?(1+Math.cos(Math.PI*(clock-b)/1.4))/2:0)):(1-Math.cos(Math.PI*(clock-1)/2))/2}/></div> : <span className="flex items-center gap-2 px-3 text-center text-sm"><Icon name="video"/>{error?'영상을 불러올 수 없어요.':'첨부된 영상이 없어요.'}</span>}
+    {clip?.url && !error ? <video aria-label={label} ref={video} src={clip.url} muted playsInline onError={()=>{setError(true);onFail?.()}} onLoadedMetadata={e=>{const v=e.currentTarget;v.currentTime=Math.min(clock,v.duration);setOverlayVideo(v)}} className="absolute inset-0 h-full w-full object-contain"/> : <span className="flex items-center gap-2 px-3 text-center text-sm"><Icon name="video"/>{error?'영상을 불러올 수 없어요.':'첨부된 영상이 없어요.'}</span>}
     {track&&overlayVideo&&!error&&<PoseOverlay track={track} video={overlayVideo} focus={focus}/>}
     <span className="absolute top-2 left-2 rounded-lg bg-[#101828] px-2 py-1 text-xs font-bold">{label}</span><span className="absolute right-2 bottom-2 rounded-lg bg-[#101828] px-2 py-1 text-xs font-bold tabular-nums">{timeLabel(clock)}</span>
     {focus?.direction&&Math.abs(clock*1000-focus.timeMs)<=450&&<span style={{background:sideColor[focus.direction]}} className="absolute bottom-2 left-2 rounded-lg px-2.5 py-1.5 text-sm font-bold">{describe(focus)}</span>}
@@ -445,16 +426,16 @@ function MeasurementRow({m,exercise,repCount,open,toggle,scene}: {m:Measurement;
 }
 function Result({report, threads, send, call}: {report:Report; threads:Thread[]; send:(coach:number)=>void; call:(coach:number)=>void}) {
   const [sending,setSending]=useState(false)
-  const {exercise,measurements,feedback}=report, sample=isSample(report)
+  const {exercise,measurements,feedback}=report
   const issues=measurements.filter(m=>m.direction), key=(m:Measurement)=>m.metric+m.phase
-  const figure=sample&&exercise==='SQUAT', hasScene=!!report.clip?.url||figure
+  const hasScene=!!report.clip?.url
   const limit=report.track?.duration??10.5
   const {clock,seek,playing,toggle}=usePlayback(limit,(issues[0]?.timeMs??0)/1000)
   const [skeleton,setSkeleton]=useState(true),[opened,setOpened]=useState(issues[0]?key(issues[0]):''),[focus,setFocus]=useState<Measurement|undefined>(issues[0])
   const scene=useRef<HTMLElement>(null)
   function inspect(m:Measurement){if(playing)toggle();seek(m.timeMs/1000);setFocus(m);scene.current?.scrollIntoView({block:'nearest',behavior:'smooth'})}
   const verdict={BALANCED:'좌우가 균형이에요',SLIGHT:'약간 치우쳐 있어요',NOTABLE:'뚜렷하게 치우쳐 있어요'}[report.overallLevel]
-  return <><Title title={`${exerciseNames[exercise]} 측정 결과`} desc={`${dateText(report.createdAt)}, ${report.repCount}회 반복${sample?'. 체험용 예시예요':''}`}>{(isDemo||!sample)&&<Button onClick={()=>setSending(true)}><Icon name="send" size={17}/>트레이너에게 보내기</Button>}</Title>
+  return <><Title title={`${exerciseNames[exercise]} 측정 결과`} desc={`${dateText(report.createdAt)}, ${report.repCount}회 반복`}><Button onClick={()=>setSending(true)}><Icon name="send" size={17}/>트레이너에게 보내기</Button></Title>
     {sending&&<CoachPicker result={report} threads={threads} close={()=>setSending(false)} choose={id=>{setSending(false);send(id)}} call={id=>{setSending(false);call(id)}}/>}
     {!!report.warnings?.length&&<p className="mb-4 rounded-xl bg-[#fff3dc] p-4 text-[15px] text-[#704600]">{report.warnings.join(' ')}</p>}
     <section className="mb-5 grid items-center gap-x-8 gap-y-5 rounded-[24px] bg-navy p-6 text-white sm:p-8 md:grid-cols-[minmax(0,1fr)_260px]">
@@ -463,8 +444,8 @@ function Result({report, threads, send, call}: {report:Report; threads:Thread[];
       <PostureFigure exercise={exercise} issues={measurements} className="mx-auto w-full max-w-[260px] rounded-2xl bg-white p-3"/>
     </section>
     <div className={hasScene?'grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px]':'mx-auto max-w-4xl'}>
-      {hasScene&&<section ref={scene} className={`${section} min-w-0 scroll-mt-24 p-4 sm:p-5 lg:sticky lg:top-24 lg:order-2`}><h2 className="mb-3 text-lg font-extrabold">{figure?'예시 장면':'내 운동 영상'}</h2>
-        <MediaPanel clip={report.clip} label={figure?'예시':'내 영상'} clock={clock} playing={playing} track={skeleton?report.track:undefined} focus={focus} bottoms={figure?[1.8,5.2,8.7]:undefined} example={figure}/>
+      {hasScene&&<section ref={scene} className={`${section} min-w-0 scroll-mt-24 p-4 sm:p-5 lg:sticky lg:top-24 lg:order-2`}><h2 className="mb-3 text-lg font-extrabold">내 운동 영상</h2>
+        <MediaPanel clip={report.clip} label="내 영상" clock={clock} playing={playing} track={skeleton?report.track:undefined} focus={focus}/>
         <div className="mt-3 flex items-center gap-3"><button type="button" onClick={toggle} aria-label={playing?'일시 정지':'영상 재생'} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-[#2a3142]"><Icon name={playing?'pause':'play'} size={18}/></button><input aria-label="영상 시점" type="range" min={0} max={limit} step="any" value={clock} onChange={e=>seek(+e.target.value)} className="block min-h-11 min-w-0 flex-1 accent-brand"/></div>
         {issues.length>0?<><h3 className="mt-3 mb-2 text-sm font-bold text-muted">치우침이 보인 장면</h3><div className="grid gap-1.5">{issues.map(m=><button key={key(m)} type="button" aria-pressed={focus===m} onClick={()=>inspect(m)} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-left text-[15px] ${focus===m?'bg-[#eef2fb] ring-1 ring-[#b9c7ee]':'bg-page hover:bg-[#e9edf5]'}`}><strong className="text-brand-dark tabular-nums">{timeLabel(m.timeMs/1000)}</strong>{describe(m)}</button>)}</div></>:<p className="mt-2 text-[15px] text-muted">치우침이 보인 장면이 없어요.</p>}
         {report.track&&<div className="mt-3"><Button kind="ghost" pressed={skeleton} onClick={()=>setSkeleton(!skeleton)}>{skeleton?'관절선 숨기기':'관절선 보기'}</Button></div>}
@@ -472,7 +453,7 @@ function Result({report, threads, send, call}: {report:Report; threads:Thread[];
       <div className="min-w-0 space-y-5">
         {exercisePlan[exercise].phases.map((phase,i)=><section key={phase} className={`${section} overflow-hidden`}><div className="flex flex-wrap items-end justify-between gap-2 border-b border-line px-5 pt-5 pb-3 sm:px-6"><h2 className="text-xl font-extrabold tracking-[-.03em]">{phaseName(phase,exercise)}</h2>{i===0&&<p className="hidden text-sm text-muted sm:grid sm:w-[260px] sm:grid-cols-3 sm:pr-0 sm:mr-[92px]"><span className="font-bold text-[#2449db]">왼쪽</span><span className="text-center">균형</span><span className="text-right font-bold text-[#b83a10]">오른쪽</span></p>}</div>
           <ul className="divide-y divide-line">{measurements.filter(m=>m.phase===phase).map(m=><MeasurementRow key={key(m)} m={m} exercise={exercise} repCount={report.repCount} open={opened===key(m)} toggle={()=>setOpened(opened===key(m)?'':key(m))} scene={hasScene&&m.direction?()=>inspect(m):undefined}/>)}</ul></section>)}
-        {!hasScene&&!sample&&<p className="text-[15px] text-muted">영상은 저장하지 않아서 지난 기록은 판정과 피드백만 볼 수 있어요.</p>}
+        {!hasScene&&<p className="text-[15px] text-muted">영상은 저장하지 않아서 지난 기록은 판정과 피드백만 볼 수 있어요.</p>}
         <section className={`${section} p-5 sm:p-6`}><h2 className="text-lg font-extrabold">통증 기록</h2><p className="mt-1 text-[15px] font-semibold">{report.pain?`${painParts[report.pain.part]} ${report.pain.level}/10, ${painTimings[report.pain.timing]}`:'기록한 통증이 없어요.'}</p><p className="mt-4 rounded-xl bg-[#fff3dc] p-3.5 text-sm leading-relaxed text-[#704600]">의학적 진단이 아닌 참고 정보입니다. 이 결과만으로 통증 원인을 판단할 수 없어요. 통증이 심하거나 계속되면 운동을 멈추고 전문의와 상담하세요.</p></section>
       </div>
     </div>
@@ -483,7 +464,7 @@ function Trainers({select,match,children}: {select:(id:number)=>void; match:(spo
   const [sport,setSport]=useState<Exercise|''>(''),[price,setPrice]=useState(''),[status,setStatus]=useState('')
   const rows=coachList().filter(c=>(!sport||c.specialties.includes(sport))&&(!price||(c.callPrice!==null&&c.callPrice<=+price))&&(!status||c.callStatus===status))
   const ready=coachList().filter(c=>c.callStatus==='AVAILABLE'&&(!sport||c.specialties.includes(sport)))
-  const filters=[{label:'통화 가격',value:price,set:setPrice,opts:[6000,8000,10000].map(won=>[String(won),`${priceText(won)} 이하`])},{label:'접속 상태',value:status,set:setStatus,opts:Object.entries(callStatusNames)}]
+  const filters=[{label:'통화 가격',value:price,set:setPrice,opts:[6000,8000,10000].map(won=>[String(won),`${money(won)} 이하`])},{label:'접속 상태',value:status,set:setStatus,opts:Object.entries(callStatusNames)}]
   const filtered=!!(sport||price||status)
   function reset(){setSport('');setPrice('');setStatus('')}
   return <><Title title="트레이너 찾기" desc="내 운동에 맞는 코치를 골라 자세를 점검해 보세요."/>
@@ -494,7 +475,7 @@ function Trainers({select,match,children}: {select:(id:number)=>void; match:(spo
       <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">{filters.map(f=><label key={f.label} className="block text-[13px] font-semibold text-muted">{f.label}<select className={`${field} mt-1 px-2.5 text-ink sm:w-36 block`} value={f.value} onChange={e=>f.set(e.target.value)}><option value="">전체</option>{f.opts.map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>)}</div>
     </div>
     <div className="mb-2 flex min-h-11 items-center justify-between"><h2 className="text-lg font-extrabold">트레이너 {rows.length}명</h2>{filtered&&<Button kind="ghost" onClick={reset}>조건 초기화</Button>}</div>
-    {rows.length?<div className={`${section} divide-y divide-line overflow-hidden`}>{rows.map(c=><article key={c.id} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-4 gap-y-4 p-5 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:gap-x-6 sm:p-6"><Avatar id={c.id} size="h-18 w-18 sm:h-24 sm:w-24"/><div className="min-w-0"><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="text-xl font-extrabold tracking-[-.03em]">{c.name} 코치</h3><Status value={callStatusNames[c.callStatus]}/></div><p className="mt-1 text-[15px] font-semibold">{sportText(c.specialties)}</p><p className="mt-1.5 hidden text-[15px] text-muted sm:block">{c.bio}</p>{c.certification&&<p className="mt-1.5 text-sm text-muted">{c.certification}</p>}</div><div className="col-span-2 flex items-center justify-between gap-4 sm:col-span-1 sm:flex-col sm:items-end">{c.callPrice!==null?<p className="sm:text-right"><strong className="text-xl tracking-[-.03em] tabular-nums">{priceText(c.callPrice)}</strong><span className="ml-1.5 text-sm text-muted sm:ml-0 sm:block">영상통화 15분</span></p>:isDemo?<p className="text-sm text-muted">영상통화 가격 미정</p>:<span/>}<Button kind="secondary" onClick={()=>select(c.id)}>프로필 보기</Button></div></article>)}</div>:<Empty text="조건에 맞는 트레이너가 없어요. 조건을 초기화해 보세요."/>}
+    {rows.length?<div className={`${section} divide-y divide-line overflow-hidden`}>{rows.map(c=><article key={c.id} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-4 gap-y-4 p-5 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:gap-x-6 sm:p-6"><Avatar id={c.id} size="h-18 w-18 sm:h-24 sm:w-24"/><div className="min-w-0"><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="text-xl font-extrabold tracking-[-.03em]">{c.name} 코치</h3><Status value={callStatusNames[c.callStatus]}/></div><p className="mt-1 text-[15px] font-semibold">{sportText(c.specialties)}</p><p className="mt-1.5 hidden text-[15px] text-muted sm:block">{c.bio}</p>{c.certification&&<p className="mt-1.5 text-sm text-muted">{c.certification}</p>}</div><div className="col-span-2 flex items-center justify-between gap-4 sm:col-span-1 sm:flex-col sm:items-end">{c.callPrice!==null?<p className="sm:text-right"><strong className="text-xl tracking-[-.03em] tabular-nums">{priceText(c.callPrice)}</strong><span className="ml-1.5 text-sm text-muted sm:ml-0 sm:block">영상통화 15분</span></p>:<span/>}<Button kind="secondary" onClick={()=>select(c.id)}>프로필 보기</Button></div></article>)}</div>:<Empty text="조건에 맞는 트레이너가 없어요. 조건을 초기화해 보세요."/>}
     <p className="mt-3 text-sm text-muted">{priceNotice}</p>
   </>
 }
@@ -506,7 +487,7 @@ function Trainer({id,go,request,waiting,talking,chat}: {id:number;go:Go;request:
         <p className="mt-7 text-xl leading-relaxed font-semibold tracking-[-.02em]">{c.bio}</p>
         <dl className="mt-7 divide-y divide-line border-t border-line">{[{title:'자격',text:c.certification||'등록한 자격이 없어요'},{title:'전문 종목',text:sportText(c.specialties)||'아직 정하지 않았어요'}].map(x=><div key={x.title} className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-4"><dt className="text-[15px] text-muted">{x.title}</dt><dd className="text-[15px] font-semibold">{x.text}</dd></div>)}</dl>
       </section>
-      <aside className="rounded-[20px] bg-navy p-6 text-white lg:sticky lg:top-24"><dl className="space-y-4">{prices.map(p=><div key={p.title} className="flex items-baseline justify-between gap-3"><dt><span className="block text-base font-bold">{p.title}</span><span className="text-sm text-[#c8d3e6]">{p.unit}</span></dt>{p.cost!==null?<dd className="text-2xl font-extrabold tracking-[-.03em] tabular-nums">{priceText(p.cost)}</dd>:isDemo&&<dd className="text-[15px] text-[#c8d3e6]">가격 미정</dd>}</div>)}</dl><div className="mt-6 grid gap-2.5"><Button disabled={!waiting&&priceMissing(c.callPrice)} onClick={waiting?()=>go('trainers'):request}><Icon name="video" size={18}/>{waiting?'남긴 통화 요청 보기':'통화 요청 남기기'}</Button><Button kind="secondary" disabled={!talking&&priceMissing(c.feedbackPrice)} onClick={chat}><Icon name="chat" size={18}/>채팅으로 영상 피드백 받기</Button><p className="text-center text-sm text-[#c8d3e6]">{prices.some(p=>priceMissing(p.cost))?'가격이 정해지지 않은 서비스는 아직 요청할 수 없어요.':priceNotice}</p></div></aside>
+      <aside className="rounded-[20px] bg-navy p-6 text-white lg:sticky lg:top-24"><dl className="space-y-4">{prices.map(p=><div key={p.title} className="flex items-baseline justify-between gap-3"><dt><span className="block text-base font-bold">{p.title}</span><span className="text-sm text-[#c8d3e6]">{p.unit}</span></dt>{p.cost!==null?<dd className="text-2xl font-extrabold tracking-[-.03em] tabular-nums">{priceText(p.cost)}</dd>:<dd className="text-[15px] text-[#c8d3e6]">가격 미정</dd>}</div>)}</dl><div className="mt-6 grid gap-2.5"><Button disabled={!waiting&&priceMissing(c.callPrice)} onClick={waiting?()=>go('trainers'):request}><Icon name="video" size={18}/>{waiting?'남긴 통화 요청 보기':'통화 요청 남기기'}</Button><Button kind="secondary" disabled={!talking&&priceMissing(c.feedbackPrice)} onClick={chat}><Icon name="chat" size={18}/>채팅으로 영상 피드백 받기</Button><p className="text-center text-sm text-[#c8d3e6]">{prices.some(p=>priceMissing(p.cost))?'가격이 정해지지 않은 서비스는 아직 요청할 수 없어요.':priceNotice}</p></div></aside>
     </div></>
 }
 /* ---------- 회원의 영상통화 요청 ---------- */
@@ -519,7 +500,7 @@ function useNow() {
 function TimeLeft({until}: {until:number}) { useNow();return <span className="tabular-nums">{timeLabel(Math.max(0,Math.ceil((until-Date.now())/1000)))}</span> }
 
 // coach가 있으면 그 코치에게 요청을 남기고, 없으면 지금 가능한 코치와 바로 연결해요.
-function CallDialog({draft,latest,close,submit}: {draft:CallDraft;latest?:AnalysisSummary;close:()=>void;submit:(values:AutoMatch)=>Promise<void>}) {
+function CallDialog({draft,latest,close,submit}: {draft:CallDraft;latest?:AnalysisSummary;close:()=>void;submit:(values:AutoMatch&{credits:number})=>Promise<void>}) {
   const dialog=useRef<HTMLDialogElement>(null)
   const [text,setText]=useState(''),[sport,setSport]=useState<Exercise|''>(draft.sport??''),[attach,setAttach]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[sent,setSent]=useState(false)
   const direct=draft.coach!==undefined, c=direct?coaches[draft.coach!]:undefined
@@ -531,12 +512,12 @@ function CallDialog({draft,latest,close,submit}: {draft:CallDraft;latest?:Analys
     setBusy(true);setError('')
     try {
       const result=draft.result??(attach&&latest?await getAnalysis(latest.id):undefined)
-      await submit({sport,text:text.trim(),result})
+      await submit({sport,text:text.trim(),result,credits:cost})
       if(direct)setSent(true)
     } catch(e) {setError(e instanceof ApiError?e.message:'요청하지 못했어요. 잠시 뒤 다시 시도해 주세요.')} finally {setBusy(false)}
   }
   return <dialog ref={dialog} aria-labelledby="call-dialog-title" onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===e.currentTarget)close()}} className="coach-picker mx-auto mt-auto mb-0 w-full max-w-none overflow-hidden rounded-t-[24px] bg-white text-ink md:my-auto md:max-w-[500px] md:rounded-[24px]">
-    {sent&&c?<div role="status" className="grid justify-items-center gap-4 px-6 py-10 text-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-[#16a978] text-white"><Icon name="check" size={34}/></span><div><h2 id="call-dialog-title" className="text-2xl font-extrabold tracking-[-.04em]">요청을 남겼어요</h2><p className="mt-2 text-[15px] leading-relaxed text-muted">{c.name} 코치가 통화할 수 있게 되면 알림이 떠요.<br/>알림이 오면 5분 안에 통화를 시작해 주세요.</p></div><p className="rounded-xl bg-page px-4 py-3 text-sm text-muted">요청은 7일 동안 유효하고, 그동안 다른 화면을 써도 돼요.{isDemo&&' 체험용 코치는 잠시 뒤에 알림을 보내요.'}</p><Button onClick={close}>확인</Button></div>
+    {sent&&c?<div role="status" className="grid justify-items-center gap-4 px-6 py-10 text-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-[#16a978] text-white"><Icon name="check" size={34}/></span><div><h2 id="call-dialog-title" className="text-2xl font-extrabold tracking-[-.04em]">요청을 남겼어요</h2><p className="mt-2 text-[15px] leading-relaxed text-muted">{c.name} 코치가 통화할 수 있게 되면 알림이 떠요.<br/>알림이 오면 5분 안에 통화를 시작해 주세요.</p></div><p className="rounded-xl bg-page px-4 py-3 text-sm text-muted">요청은 7일 동안 유효하고, 그동안 다른 화면을 써도 돼요.</p><Button onClick={close}>확인</Button></div>
     :<form onSubmit={send} className="flex max-h-[90dvh] flex-col"><header className="flex items-center justify-between gap-3 px-5 pt-5 md:px-7 md:pt-6"><h2 id="call-dialog-title" className="text-2xl font-extrabold tracking-[-.035em]">{direct?'통화 요청 남기기':'바로 연결하기'}</h2><button type="button" onClick={close} aria-label="닫기" className="-mr-2 grid h-11 w-11 place-items-center rounded-xl text-muted hover:bg-page"><Icon name="close" size={22}/></button></header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pt-3 pb-5 md:px-7">
         {c?<div className="flex items-center gap-4 rounded-2xl bg-page p-4"><Avatar id={draft.coach!} size="h-16 w-16"/><div className="min-w-0"><p className="text-lg font-extrabold tracking-[-.03em]">{c.name} 코치</p><p className="text-sm text-muted">지금 접속해 있지 않아도 남길 수 있어요. 응답이 늦을 수 있어요.</p></div></div>
@@ -553,13 +534,13 @@ function Matching({match,threads,go,chat}: {match:MatchingView;threads:Thread[];
   const {coach:id,tried,accepted,over,until}=match, name=id===undefined?'':coaches[id]?.name??''
   return <section className="mx-auto max-w-2xl rounded-[24px] bg-navy px-5 py-12 text-center text-white sm:px-10 sm:py-16">
     {finding&&<CoachPicker threads={threads} close={()=>setFinding(false)} choose={chat} result={match.result}/>}
-    {over?<><span className="mx-auto grid h-24 w-24 place-items-center rounded-full bg-white/10"><Icon name="clock" size={42}/></span><h1 role="status" className="mt-7 text-[30px] font-extrabold tracking-[-.04em]">지금 연결되는 코치가 없어요</h1><p className="mt-2 text-base text-[#c8d3e6]">{isDemo&&'크레딧은 쓰지 않았어요. '}영상과 질문을 채팅으로 남겨 두면 코치가 확인하고 답해 드려요.</p><div className="mt-8 flex flex-wrap justify-center gap-2"><Button onClick={()=>setFinding(true)}><Icon name="chat" size={18}/>채팅으로 물어보기</Button><Button kind="secondary" onClick={()=>go('trainers')}>트레이너 목록</Button></div></>
+    {over?<><span className="mx-auto grid h-24 w-24 place-items-center rounded-full bg-white/10"><Icon name="clock" size={42}/></span><h1 role="status" className="mt-7 text-[30px] font-extrabold tracking-[-.04em]">지금 연결되는 코치가 없어요</h1><p className="mt-2 text-base text-[#c8d3e6]">영상과 질문을 채팅으로 남겨 두면 코치가 확인하고 답해 드려요.</p><div className="mt-8 flex flex-wrap justify-center gap-2"><Button onClick={()=>setFinding(true)}><Icon name="chat" size={18}/>채팅으로 물어보기</Button><Button kind="secondary" onClick={()=>go('trainers')}>트레이너 목록</Button></div></>
     :<><div className="relative mx-auto h-32 w-32"><span aria-hidden="true" className="absolute inset-0 rounded-full bg-brand/50 motion-safe:animate-ping"/><Avatar key={id} id={id??-1} size="h-32 w-32"/></div>
       <div role="status"><h1 className="mt-8 text-[30px] font-extrabold tracking-[-.04em] sm:text-[32px]">{accepted?'코치가 수락했어요':id===undefined?'코치를 찾는 중':`${name} 코치에게 물어보는 중`}</h1><p className="mt-2 text-base text-[#c8d3e6]">{accepted?`${name} 코치와 연결하고 있어요.`:tried.length>1?'앞의 코치가 받지 못해서 다음 코치에게 넘어왔어요.':'수락하면 바로 영상통화가 시작돼요.'}</p></div>
       {!accepted&&until!==undefined&&<p className="mt-4 text-[15px] font-semibold">{match.untilLabel} <TimeLeft until={until}/></p>}
       <ol aria-label="물어본 코치" className="mx-auto mt-8 flex flex-wrap justify-center gap-2">{tried.map(q=><li key={q} className={`rounded-full px-3.5 py-2 text-sm font-semibold ${q===id?'bg-white text-ink':'bg-white/10 text-[#a9b6cc]'}`}>{coaches[q]?.name}{q!==id?', 받지 못함':accepted?', 수락':', 대기 중'}</li>)}</ol>
       <div className="mt-8"><button onClick={()=>go('trainers')} className="min-h-11 rounded-xl px-4 text-sm font-bold hover:bg-white/10">매칭 취소</button></div>
-      {isDemo&&<p className="mt-4 text-sm text-[#a9b6cc]">체험용 예시 연결이에요.</p>}</>}
+</>}
   </section>
 }
 // 회원 화면 어디에서든 뜨는 '지금 가능' 알림
@@ -586,7 +567,7 @@ function useThreadClip(thread?:Thread) {
 }
 // 회원과 코치가 함께 쓰는 영상 재생 칸. 이동 막대는 영상 길이에 맞춰요.
 function ClipPlayer({clip,clock,seek,playing,toggle,focus,label='첨부 영상',onFail}: {clip:Clip;clock:number;seek:(at:number)=>void;playing:boolean;toggle:()=>void;focus?:Measurement;label?:string;onFail?:()=>void}) {
-  return <><MediaPanel clip={clip} label={label} clock={clock} playing={playing} focus={focus} bottoms={clip.url?undefined:[1.8,5.2,8.7]} onFail={onFail}/><div className="mt-2 flex items-center gap-3"><button type="button" onClick={toggle} aria-label={playing?'일시 정지':'영상 재생'} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-[#2a3142]"><Icon name={playing?'pause':'play'} size={18}/></button><input type="range" aria-label="영상 시점" min={0} max={clipSeconds(clip)} step="any" value={clock} onChange={e=>seek(+e.target.value)} className="min-h-11 min-w-0 flex-1 accent-brand"/></div></>
+  return <><MediaPanel clip={clip} label={label} clock={clock} playing={playing} focus={focus} onFail={onFail}/><div className="mt-2 flex items-center gap-3"><button type="button" onClick={toggle} aria-label={playing?'일시 정지':'영상 재생'} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-[#2a3142]"><Icon name={playing?'pause':'play'} size={18}/></button><input type="range" aria-label="영상 시점" min={0} max={clipSeconds(clip)} step="any" value={clock} onChange={e=>seek(+e.target.value)} className="min-h-11 min-w-0 flex-1 accent-brand"/></div></>
 }
 function RequestClip({clip,onFail}: {clip:Clip;onFail?:()=>void}) {
   const playback=usePlayback(clipSeconds(clip))
@@ -608,7 +589,7 @@ function CoachPicker({threads,choose,close,result,call}: {threads:Thread[];choos
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] md:grid-cols-[400px_minmax(0,1fr)]">
         <div className={`min-h-0 flex-col md:flex md:border-r md:border-line ${chosen?'hidden':'flex'}`}>
           <div role="group" aria-label="운동 종목" className="flex flex-wrap gap-1.5 px-5 pt-4 pb-2 md:px-6">{(['',...exercises] as const).map(x=><button type="button" key={x} aria-pressed={sport===x} onClick={()=>setSport(x)} className={`min-h-11 rounded-full px-3.5 text-[15px] font-bold ${sport===x?'bg-ink text-white':'border border-line hover:bg-page'}`}>{x?exerciseNames[x]:'전체'}</button>)}</div>
-          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2 md:p-3">{rows.map(c=><li key={c.id}><button type="button" onClick={()=>setPicked(c.id)} aria-label={`${c.name} 코치 프로필 보기`} aria-current={c.id===coach?.id?'true':undefined} className={`flex w-full items-center gap-4 rounded-2xl p-3 text-left hover:bg-page ${c.id===coach?.id?'md:bg-[#edf2ff]':''}`}><Avatar id={c.id} size="h-16 w-16"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2.5"><strong className="text-[17px] tracking-[-.02em]">{c.name} 코치</strong><Status value={callStatusNames[c.callStatus]}/></span><span className="block text-sm text-muted">{sportText(c.specialties)}</span><span className="mt-0.5 block text-sm">{c.feedbackPrice!==null?<strong>{priceText(c.feedbackPrice)} </strong>:isDemo&&<strong>가격 미정 </strong>}<span className="text-muted">답변 {c.feedbackAnswerLimit}회</span>{talking(c.id)&&<strong className="ml-2 text-brand-dark">대화 중</strong>}</span></span><Icon name="chevron" size={18} className="shrink-0 text-muted"/></button></li>)}</ul>
+          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2 md:p-3">{rows.map(c=><li key={c.id}><button type="button" onClick={()=>setPicked(c.id)} aria-label={`${c.name} 코치 프로필 보기`} aria-current={c.id===coach?.id?'true':undefined} className={`flex w-full items-center gap-4 rounded-2xl p-3 text-left hover:bg-page ${c.id===coach?.id?'md:bg-[#edf2ff]':''}`}><Avatar id={c.id} size="h-16 w-16"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2.5"><strong className="text-[17px] tracking-[-.02em]">{c.name} 코치</strong><Status value={callStatusNames[c.callStatus]}/></span><span className="block text-sm text-muted">{sportText(c.specialties)}</span><span className="mt-0.5 block text-sm">{c.feedbackPrice!==null&&<strong>{priceText(c.feedbackPrice)} </strong>}<span className="text-muted">답변 {c.feedbackAnswerLimit}회</span>{talking(c.id)&&<strong className="ml-2 text-brand-dark">대화 중</strong>}</span></span><Icon name="chevron" size={18} className="shrink-0 text-muted"/></button></li>)}</ul>
         </div>
         {!coach?<div className="p-5"><Empty text="조건에 맞는 트레이너가 없어요."/></div>:<section aria-label={`${coach.name} 코치 프로필`} className={`min-h-0 flex-col md:flex ${chosen?'flex':'hidden'}`}>
           <div key={coach.id} className="min-h-0 flex-1 overflow-y-auto px-5 py-4 md:p-8">
@@ -676,7 +657,7 @@ function Chat({threads,error,active,select,actions,start,discard,open,openById}:
   const ongoing=threads.filter(t=>!ended(t)), past=threads.filter(ended)
   // 서버 모드에서는 새 메시지로 순서가 바뀌어도 열려 있는 대화를 바꾸지 않아요.
   const reading=useRef<number|undefined>(undefined)
-  const shown=active??(wide?((isDemo?undefined:threads.find(t=>t.id===reading.current))??ongoing[0]??past[0])?.id:undefined)
+  const shown=active??(wide?(threads.find(t=>t.id===reading.current)??ongoing[0]??past[0])?.id:undefined)
   reading.current=shown
   const activeThread=threads.find(t=>t.id===shown)
   const cost=activeThread?.status==='DRAFT'?creditCost(coaches[activeThread.coach].feedbackPrice):0, {short,charge}=useShortage(cost)
@@ -726,30 +707,26 @@ function Chat({threads,error,active,select,actions,start,discard,open,openById}:
 const phaseText={PREPARING:'카메라 준비 중',CONNECTING:'연결 중',CONNECTED:'연결 안정',RECONNECTING:'다시 연결 중',ENDED:'통화 끝남'}
 function Call({call,finish,fail}: {call:ActiveCall;finish:()=>void;fail:(callId:number,reason?:string)=>void}) {
   const {coach:id,member}=call
-  // isDemo는 실행 중에 바뀌지 않아서 훅 순서가 바뀌지 않아요. 체험 모드는 카메라를 열지 않아요.
-  const live=isDemo?undefined:useLiveCall(call,fail), [notice,setNotice]=useState('')
-  const peerVideo=!!live?.remoteStream?.getVideoTracks().length, myVideo=!!live?.localStream&&(live.camera||live.sharing)
+  const live=useLiveCall(call,fail), [notice,setNotice]=useState('')
+  const peerVideo=!!live.remoteStream?.getVideoTracks().length, myVideo=!!live.localStream&&(live.camera||live.sharing)
   const attempt=(action:()=>Promise<void>,message:string)=>{setNotice('');action().catch(()=>setNotice(message))}
   const {result:report,error:resultError,retry}=useAttached(call.result,call.analysisId)
-  const [seconds,setSeconds]=useState(0),[demoMic,setMic]=useState(true),[demoCamera,setCamera]=useState(true),[demoFront,setFront]=useState(true),[demoShare,setShare]=useState(false),[chat,setChat]=useState(false),[text,setText]=useState(''),[demoMessages,setMessages]=useState<string[]>([])
-  const mic=live?.mic??demoMic, camera=live?.camera??demoCamera, front=live?.front??demoFront, share=live?.sharing??demoShare
-  const messages=live?.messages??demoMessages.map(text=>({text,mine:true}))
-  // 서버 모드는 두 사람이 연결된 시각(connectedAt)부터 재요.
-  useEffect(()=>{const start=call.connectedAt?Date.parse(call.connectedAt):isDemo?Date.now():undefined;if(start===undefined)return;const timer=window.setInterval(()=>setSeconds(Math.max(0,Math.floor((Date.now()-start)/1000))),300);return ()=>window.clearInterval(timer)},[call.connectedAt])
-  const controls:[IconName,string,string,boolean,boolean,()=>void][]=[['mic','마이크',mic?'마이크 끄기':'마이크 켜기',mic,!mic,()=>live?live.toggleMic():setMic(!mic)],['video','카메라',camera?'카메라 끄기':'카메라 켜기',camera,!camera,()=>live?live.toggleCamera():setCamera(!camera)],['flip',front?'전면':'후면','카메라 전환',!front,false,()=>live?attempt(live.flipCamera,'카메라를 바꾸지 못했어요.'):setFront(!front)],['monitor','화면 공유',share?'공유 중지':'화면 공유',share,false,()=>live?attempt(live.toggleShare,'화면을 공유하지 못했어요. 이 브라우저에서는 안 될 수 있어요.'):setShare(!share)],['chat','채팅','통화 중 채팅',chat,false,()=>setChat(!chat)]]
+  const [seconds,setSeconds]=useState(0),[chat,setChat]=useState(false),[text,setText]=useState('')
+  const {mic,camera,front,sharing:share,messages}=live
+  // 두 사람이 연결된 시각(connectedAt)부터 재요.
+  useEffect(()=>{const start=call.connectedAt?Date.parse(call.connectedAt):undefined;if(start===undefined)return;const timer=window.setInterval(()=>setSeconds(Math.max(0,Math.floor((Date.now()-start)/1000))),300);return ()=>window.clearInterval(timer)},[call.connectedAt])
+  const controls:[IconName,string,string,boolean,boolean,()=>void][]=[['mic','마이크',mic?'마이크 끄기':'마이크 켜기',mic,!mic,live.toggleMic],['video','카메라',camera?'카메라 끄기':'카메라 켜기',camera,!camera,live.toggleCamera],['flip',front?'전면':'후면','카메라 전환',!front,false,()=>attempt(live.flipCamera,'카메라를 바꾸지 못했어요.')],['monitor','화면 공유',share?'공유 중지':'화면 공유',share,false,()=>attempt(live.toggleShare,'화면을 공유하지 못했어요. 이 브라우저에서는 안 될 수 있어요.')],['chat','채팅','통화 중 채팅',chat,false,()=>setChat(!chat)]]
   return <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_340px]"><section aria-label="영상 코칭" className="min-w-0 overflow-hidden rounded-[24px] bg-navy text-white">
       <div className="relative isolate grid h-[420px] place-content-center overflow-hidden text-center sm:h-[520px]">
-        {isDemo&&!member&&id<3&&<img src={`/form-coach-${id}.webp`} alt="" className="absolute inset-0 -z-10 h-full w-full scale-125 object-cover opacity-35 blur-2xl"/>}
-        <div className="absolute inset-x-5 top-5 flex items-center justify-between"><span className="text-lg font-bold tabular-nums">{timeLabel(seconds)}</span><span className="flex items-center gap-2 text-sm font-semibold"><span className={`h-2 w-2 rounded-full ${!live||live.phase==='CONNECTED'?'bg-[#3ddc9f]':'bg-[#e8961a]'}`}/>{live?phaseText[live.phase]:'연결 안정'}</span></div>
-        {live?.remoteStream&&<LiveVideo stream={live.remoteStream} label="상대 영상" className={peerVideo?'absolute inset-0 -z-10 h-full w-full object-contain':'sr-only'}/>}
+        <div className="absolute inset-x-5 top-5 flex items-center justify-between"><span className="text-lg font-bold tabular-nums">{timeLabel(seconds)}</span><span className="flex items-center gap-2 text-sm font-semibold"><span className={`h-2 w-2 rounded-full ${live.phase==='CONNECTED'?'bg-[#3ddc9f]':'bg-[#e8961a]'}`}/>{phaseText[live.phase]}</span></div>
+        {live.remoteStream&&<LiveVideo stream={live.remoteStream} label="상대 영상" className={peerVideo?'absolute inset-0 -z-10 h-full w-full object-contain':'sr-only'}/>}
         {!peerVideo&&(member?<MemberBadge name={member} size="mx-auto h-36 w-36 text-4xl sm:h-48 sm:w-48 sm:text-5xl"/>:<Avatar id={id} size="mx-auto h-36 w-36 sm:h-48 sm:w-48"/>)}<h1 className={peerVideo?'absolute bottom-3 left-5 text-lg font-extrabold drop-shadow-[0_1px_3px_#000]':'mt-5 text-2xl font-extrabold tracking-[-.03em]'}>{member?`${member} 회원`:`${coaches[id]?.name??''} 코치`}</h1><p role="status" className="mt-1 min-h-6 text-[15px] text-[#c8d3e6]">{notice||(share?'화면 공유 중':'')}</p>
-        {live?.error&&<div className="absolute inset-0 z-20 grid place-content-center justify-items-center gap-4 bg-navy px-6"><p role="alert" className="text-base font-semibold">{live.error}</p><Button onClick={finish}>확인</Button></div>}
+        {live.error&&<div className="absolute inset-0 z-20 grid place-content-center justify-items-center gap-4 bg-navy px-6"><p role="alert" className="text-base font-semibold">{live.error}</p><Button onClick={finish}>확인</Button></div>}
         <div className="absolute right-4 bottom-2 grid h-24 w-20 place-content-center gap-1.5 rounded-2xl bg-[#22314c] text-center text-xs ring-1 ring-white/20 sm:h-32 sm:w-44">{myVideo?<LiveVideo stream={live.localStream!} muted label="내 화면" className={`absolute inset-0 h-full w-full rounded-2xl object-cover ${live.front&&!live.sharing?'-scale-x-100':''}`}/>:<><Icon name={camera?'user':'video'} size={22} className="mx-auto"/>{camera?'내 화면':'카메라 꺼짐'}</>}</div>
       </div>
       <div className="grid grid-cols-6 gap-1 px-2 pt-5 pb-3 sm:mx-auto sm:max-w-lg">{controls.map(([icon,name,label,on,off,toggle])=><button key={icon} aria-label={label} aria-pressed={on} onClick={toggle} className="group grid justify-items-center gap-2 text-[13px] font-semibold text-[#c8d3e6]"><span className={`relative grid h-12 w-12 place-items-center rounded-full transition sm:h-14 sm:w-14 ${off?'bg-white text-ink':on&&!['mic','video'].includes(icon)?'bg-brand text-white':'bg-white/12 text-white group-hover:bg-white/22'}`}><Icon name={icon} size={21}/>{off&&<span aria-hidden="true" className="absolute h-0.5 w-7 rotate-45 rounded bg-[#d92f3c]"/>}</span>{name}</button>)}<button onClick={finish} className="group grid justify-items-center gap-2 text-[13px] font-semibold text-white"><span className="grid h-12 w-12 place-items-center rounded-full bg-[#d92f3c] group-hover:bg-[#b92531] sm:h-14 sm:w-14"><Icon name="phone" size={21}/></span>종료</button></div>
-      {isDemo&&<p className="px-4 pb-5 text-center text-[13px] text-[#a9b6cc]">예시 통화 화면이에요. 실제 영상이나 소리는 전송되지 않아요.</p>}
     </section>
-    <aside className={`${section} flex min-w-0 flex-col p-5`}><h2 className="mb-4 text-xl font-extrabold tracking-[-.03em]">{chat?'통화 중 채팅':member?'회원의 측정 결과':'공유한 측정 결과'}</h2>{chat?<><div className="mb-3 min-h-24 flex-1 space-y-2 overflow-y-auto" aria-live="polite">{messages.length?messages.map((m,i)=><p key={i} className={`w-fit max-w-[90%] rounded-2xl px-3.5 py-2 text-[15px] break-words ${m.mine?'ml-auto bg-brand text-white':'bg-page'}`}>{m.text}</p>):<p className="text-[15px] text-muted">{member?'회원':'코치'}에게 보낼 메시지를 입력해 보세요.</p>}</div><form className="flex gap-2" onSubmit={e=>{e.preventDefault();if(!text.trim())return;if(!live){setMessages([...demoMessages,text.trim()]);setText('')}else if(live.sendChat(text.trim())){setNotice('');setText('')}else setNotice('메시지를 보내지 못했어요. 연결을 확인하고 다시 보내 주세요.')}}><input maxLength={live?500:undefined} className={`${field} min-w-0`} aria-label="통화 채팅 메시지" value={text} onChange={e=>setText(e.target.value)}/><Button type="submit" disabled={!text.trim()}>전송</Button></form><Button kind="ghost" onClick={()=>setChat(false)}>측정 결과 보기</Button></>:report&&member?<MemberResult result={report}/>:report?<><div className="flex items-center justify-between gap-2"><p className="text-lg font-extrabold">{exerciseNames[report.exercise]}</p><Status value={levelNames[report.overallLevel]}/></div><PostureFigure exercise={report.exercise} issues={report.measurements} className="mx-auto my-3 w-full max-w-[220px]"/><ul className="divide-y divide-line border-t border-line">{report.measurements.filter(m=>m.direction).map(m=><li key={m.metric+m.phase} className="py-3 text-[15px]"><strong className="block">{describe(m)}</strong><span className="text-sm text-muted">{phaseName(m.phase,report.exercise)}, {measureUnit(m)}</span></li>)}</ul></>:resultError?<div role="alert" className="grid justify-items-start gap-3 text-[15px] font-semibold text-[#b92531]">{resultError}<Button kind="secondary" onClick={retry}>다시 불러오기</Button></div>:call.analysisId!==undefined?<p role="status" className="text-[15px] text-muted">측정 결과를 불러오는 중이에요.</p>:<div className="text-[15px] leading-relaxed text-muted"><p>{member?'이 회원은 측정 결과를 첨부하지 않았어요.':'첨부한 측정 결과가 없어요. 측정 결과 화면의 ‘트레이너에게 보내기’로 통화 요청에 첨부하면 코치와 같이 볼 수 있어요.'}</p><div className="mt-4"><Button kind="secondary" onClick={()=>setChat(true)}><Icon name="chat" size={17}/>채팅 열기</Button></div></div>}</aside></div>
+    <aside className={`${section} flex min-w-0 flex-col p-5`}><h2 className="mb-4 text-xl font-extrabold tracking-[-.03em]">{chat?'통화 중 채팅':member?'회원의 측정 결과':'공유한 측정 결과'}</h2>{chat?<><div className="mb-3 min-h-24 flex-1 space-y-2 overflow-y-auto" aria-live="polite">{messages.length?messages.map((m,i)=><p key={i} className={`w-fit max-w-[90%] rounded-2xl px-3.5 py-2 text-[15px] break-words ${m.mine?'ml-auto bg-brand text-white':'bg-page'}`}>{m.text}</p>):<p className="text-[15px] text-muted">{member?'회원':'코치'}에게 보낼 메시지를 입력해 보세요.</p>}</div><form className="flex gap-2" onSubmit={e=>{e.preventDefault();if(!text.trim())return;if(live.sendChat(text.trim())){setNotice('');setText('')}else setNotice('메시지를 보내지 못했어요. 연결을 확인하고 다시 보내 주세요.')}}><input maxLength={500} className={`${field} min-w-0`} aria-label="통화 채팅 메시지" value={text} onChange={e=>setText(e.target.value)}/><Button type="submit" disabled={!text.trim()}>전송</Button></form><Button kind="ghost" onClick={()=>setChat(false)}>측정 결과 보기</Button></>:report&&member?<MemberResult result={report}/>:report?<><div className="flex items-center justify-between gap-2"><p className="text-lg font-extrabold">{exerciseNames[report.exercise]}</p><Status value={levelNames[report.overallLevel]}/></div><PostureFigure exercise={report.exercise} issues={report.measurements} className="mx-auto my-3 w-full max-w-[220px]"/><ul className="divide-y divide-line border-t border-line">{report.measurements.filter(m=>m.direction).map(m=><li key={m.metric+m.phase} className="py-3 text-[15px]"><strong className="block">{describe(m)}</strong><span className="text-sm text-muted">{phaseName(m.phase,report.exercise)}, {measureUnit(m)}</span></li>)}</ul></>:resultError?<div role="alert" className="grid justify-items-start gap-3 text-[15px] font-semibold text-[#b92531]">{resultError}<Button kind="secondary" onClick={retry}>다시 불러오기</Button></div>:call.analysisId!==undefined?<p role="status" className="text-[15px] text-muted">측정 결과를 불러오는 중이에요.</p>:<div className="text-[15px] leading-relaxed text-muted"><p>{member?'이 회원은 측정 결과를 첨부하지 않았어요.':'첨부한 측정 결과가 없어요. 측정 결과 화면의 ‘트레이너에게 보내기’로 통화 요청에 첨부하면 코치와 같이 볼 수 있어요.'}</p><div className="mt-4"><Button kind="secondary" onClick={()=>setChat(true)}><Icon name="chat" size={17}/>채팅 열기</Button></div></div>}</aside></div>
 }
 function Summary({entry,chat,go,save}: {save:(entry:Coaching,review:Review)=>Promise<void>;entry?:Coaching;chat:(id:number)=>void;go:Go}) {
   if(!entry)return <Empty text="아직 완료된 통화가 없어요."/>
@@ -759,7 +736,7 @@ function Summary({entry,chat,go,save}: {save:(entry:Coaching,review:Review)=>Pro
 }
 function CoachingHistory({history,save}: {history:Coaching[];save:(entry:Coaching,review:Review)=>Promise<void>}) {
   const [writing,setWriting]=useState<number>()
-  return <section><SectionTitle title="코칭 기록"/>{history.length?<div className={`${section} divide-y divide-line`}>{history.map(h=><div key={h.id} className="p-4 sm:px-5"><div className="flex items-center gap-3.5"><Avatar id={h.coach}/><div className="min-w-0 flex-1"><strong className="text-[15px]">{coaches[h.coach]?.name} 코치</strong><p className="text-sm text-muted">{h.id===0?'예시, ':''}{dateText(h.endedAt)}, {timeLabel(h.duration)} 통화</p></div>{callReviewable(h)&&!h.review&&writing!==h.id&&<Button kind="secondary" onClick={()=>setWriting(h.id)}>리뷰 남기기</Button>}<ReportButton coach={h.coach} place="영상통화"/></div>{(h.review||writing===h.id)&&<div className="mt-3 rounded-xl bg-[#fffaf0] p-4"><CallReview entry={h} save={review=>save(h,review)}/></div>}</div>)}</div>:<Empty text="영상통화를 마치면 여기에 기록돼요."/>}</section>
+  return <section><SectionTitle title="코칭 기록"/>{history.length?<div className={`${section} divide-y divide-line`}>{history.map(h=><div key={h.id} className="p-4 sm:px-5"><div className="flex items-center gap-3.5"><Avatar id={h.coach}/><div className="min-w-0 flex-1"><strong className="text-[15px]">{coaches[h.coach]?.name} 코치</strong><p className="text-sm text-muted">{dateText(h.endedAt)}, {timeLabel(h.duration)} 통화</p></div>{callReviewable(h)&&!h.review&&writing!==h.id&&<Button kind="secondary" onClick={()=>setWriting(h.id)}>리뷰 남기기</Button>}<ReportButton coach={h.coach} place="영상통화"/></div>{(h.review||writing===h.id)&&<div className="mt-3 rounded-xl bg-[#fffaf0] p-4"><CallReview entry={h} save={review=>save(h,review)}/></div>}</div>)}</div>:<Empty text="영상통화를 마치면 여기에 기록돼요."/>}</section>
 }
 const dayKey = (iso:string|Date) => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(iso))
 const monthText = (month:string) => `${+month.slice(0,4)}년 ${+month.slice(5)}월`
@@ -793,7 +770,7 @@ function BalanceCalendar({reports,open,go}: {reports:AnalysisSummary[];open:(id:
   const today=dayKey(new Date())
   const [month,setMonth]=useState(today.slice(0,7)),[exercise,setExercise]=useState<Exercise>(),[picked,setPicked]=useState<string>(),[records,setRecords]=useState<AnalysisSummary[]>([]),[versus,setVersus]=useState<number>()
   const [detail,setDetail]=useState<{now:Analysis;before?:Analysis}>(),[failed,setFailed]=useState(false)
-  const kind=exercise??reports[0]?.exercise??'SQUAT', own=reports.some(r=>!isSample(r))
+  const kind=exercise??reports[0]?.exercise??'SQUAT'
   // 지난달 기록과도 비교할 수 있게 석 달 치(최대 92일)를 불러와요.
   useEffect(()=>{
     let live=true
@@ -801,7 +778,7 @@ function BalanceCalendar({reports,open,go}: {reports:AnalysisSummary[];open:(id:
     listAnalyses({from:`${shiftMonth(month,-2)}-01`,to:`${month}-${lastDay(month)}`}).then(items=>{if(live)setRecords(items)},()=>{if(live){setRecords([]);setFailed(true)}})
     return ()=>{live=false}
   },[month,reports])
-  const list=records.filter(r=>r.exercise===kind&&(!own||!isSample(r)))
+  const list=records.filter(r=>r.exercise===kind)
   const byDay=new Map<string,AnalysisSummary>()
   for(const r of list)if(dayKey(r.createdAt).startsWith(month)&&!byDay.has(dayKey(r.createdAt)))byDay.set(dayKey(r.createdAt),r)
   const day=picked&&byDay.has(picked)?picked:[...byDay.keys()][0], current=day?byDay.get(day):undefined
@@ -828,7 +805,6 @@ function BalanceCalendar({reports,open,go}: {reports:AnalysisSummary[];open:(id:
           return r?<button key={key} type="button" aria-pressed={key===day} aria-label={`${i+1}일, ${levelNames[r.overallLevel]}, ${issueText(r.issues)}`} onClick={()=>{setPicked(key);setVersus(undefined)}} className={`flex h-16 flex-col items-center justify-start gap-0.5 rounded-xl pt-1.5 sm:h-20 sm:pt-2 ${key===day?'bg-[#e6ecff] ring-2 ring-brand':'bg-page hover:bg-[#e6eaf2]'}`}>{number}<TiltMark level={r.overallLevel} direction={mainDirection(r)} className="h-7 w-9 sm:h-9 sm:w-12"/></button>:<span key={key} className="flex h-16 flex-col items-center pt-1.5 sm:h-20 sm:pt-2">{number}</span>
         })}</div>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-muted">{(['BALANCED','SLIGHT','NOTABLE'] as Level[]).map(l=><span key={l} className="flex items-center gap-1.5"><TiltMark level={l} className="h-5 w-7"/>{levelNames[l]}</span>)}<span>선이 내려간 쪽으로 치우쳤어요</span></div>
-        {!own&&(isDemo||reports.length>0)&&<p className="mt-2 text-[13px] text-muted">아직 측정 기록이 없어 예시를 보여드려요.</p>}
       </div>
       <div className="border-t border-line p-5 sm:p-6 lg:border-t-0 lg:border-l">{failed?<p role="alert" className="text-[15px] font-semibold text-[#b92531]">기록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>:!current?<div className="grid h-full place-content-center justify-items-center gap-4 py-8 text-center"><p className="text-[15px] text-muted">{monthText(month)}에는 {exerciseNames[kind]} 기록이 없어요.</p><Button kind="secondary" onClick={()=>go('analysis')}>측정하러 가기</Button></div>:<>
         <div className="flex items-center justify-between gap-3"><p className="text-[15px] font-semibold text-muted">{dateText(current.createdAt)} {exerciseNames[kind]}</p><Status value={levelNames[current.overallLevel]}/></div>
@@ -848,59 +824,21 @@ function SportTrend({exercise,records,open}: {exercise:Exercise;records:Analysis
     <span className="mt-3 block text-sm text-muted">{dateText(last.createdAt)}{records.length>1?`, 최근 ${records.length}번 기록`:' 첫 기록'}</span></button>
 }
 function Profile({saveReview,reports,history,open,go,user,signOut,children}: {signOut:()=>void;saveReview:(entry:Coaching,review:Review)=>Promise<void>;children?:ReactNode;reports:AnalysisSummary[];history:Coaching[];open:(id:number)=>void;go:Go;user?:Member}) {
-  const actual=reports.filter(r=>!isSample(r))
-  const recent=[...(actual.length?actual:reports)].reverse()
+  const recent=[...reports].reverse()
   const pains=reports.filter(r=>r.pain)
-  return <><Title title={user?`${user.name}님의 기록`:'마이페이지'} desc="종목별로 좌우 균형이 어떻게 달라졌는지 확인해 보세요."><div className="flex flex-wrap gap-2"><a href={INQUIRY_FORM} target="_blank" rel="noreferrer" aria-label="문의하기, 새 창" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:bg-page">문의하기</a>{user?<Button kind="secondary" onClick={signOut}>로그아웃</Button>:<Button kind="secondary" onClick={()=>go('auth')}>{isDemo?'로그인 / 회원가입':'로그인'}</Button>}</div></Title>
+  return <><Title title={user?`${user.name}님의 기록`:'마이페이지'} desc="종목별로 좌우 균형이 어떻게 달라졌는지 확인해 보세요."><div className="flex flex-wrap gap-2"><a href={INQUIRY_FORM} target="_blank" rel="noreferrer" aria-label="문의하기, 새 창" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:bg-page">문의하기</a>{user?<Button kind="secondary" onClick={signOut}>로그아웃</Button>:<Button kind="secondary" onClick={()=>go('auth')}>로그인</Button>}</div></Title>
     {children}
-    <section className="mb-9"><SectionTitle title="종목별 최근 판정"/>{!actual.length&&(isDemo||reports.length>0)&&<p className="-mt-2 mb-3 text-[15px] text-muted">아직 측정 기록이 없어 예시를 보여드려요.</p>}<div className={`${section} grid divide-y divide-line overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>{exercises.map(e=><SportTrend key={e} exercise={e} records={recent.filter(r=>r.exercise===e).slice(-7)} open={open}/>)}</div></section>
+    <section className="mb-9"><SectionTitle title="종목별 최근 판정"/><div className={`${section} grid divide-y divide-line overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>{exercises.map(e=><SportTrend key={e} exercise={e} records={recent.filter(r=>r.exercise===e).slice(-7)} open={open}/>)}</div></section>
     <BalanceCalendar reports={reports} open={open} go={go}/>
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[repeat(2,minmax(0,1fr))] lg:gap-6"><section><SectionTitle title="최근 측정 기록"/><ReportList reports={(actual.length?actual:reports).slice(0,5)} open={open}/></section><div><CoachingHistory history={history} save={saveReview}/><section className="mt-7"><SectionTitle title="통증 기록"/>{pains.length?<div className={`${section} divide-y divide-line overflow-hidden`}>{pains.map(r=><button key={r.id} onClick={()=>open(r.id)} className="flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left text-[15px] hover:bg-page"><span><strong>{r.pain&&painParts[r.pain.part]}</strong> <span className="text-muted">{exerciseNames[r.exercise]}, {r.pain&&painTimings[r.pain.timing]}</span></span><strong className="tabular-nums">{r.pain?.level}/10</strong></button>)}</div>:<p className="rounded-2xl border border-dashed border-[#cdd5e2] p-5 text-[15px] text-muted">기록된 통증이 없어요. 측정할 때 불편한 부위를 남길 수 있어요.</p>}</section></div></div></>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[repeat(2,minmax(0,1fr))] lg:gap-6"><section><SectionTitle title="최근 측정 기록"/><ReportList reports={reports.slice(0,5)} open={open}/></section><div><CoachingHistory history={history} save={saveReview}/><section className="mt-7"><SectionTitle title="통증 기록"/>{pains.length?<div className={`${section} divide-y divide-line overflow-hidden`}>{pains.map(r=><button key={r.id} onClick={()=>open(r.id)} className="flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left text-[15px] hover:bg-page"><span><strong>{r.pain&&painParts[r.pain.part]}</strong> <span className="text-muted">{exerciseNames[r.exercise]}, {r.pain&&painTimings[r.pain.timing]}</span></span><strong className="tabular-nums">{r.pain?.level}/10</strong></button>)}</div>:<p className="rounded-2xl border border-dashed border-[#cdd5e2] p-5 text-[15px] text-muted">기록된 통증이 없어요. 측정할 때 불편한 부위를 남길 수 있어요.</p>}</section></div></div></>
 }
-/* ---------- 카카오 로그인 ----------
- * 화면만 있어요. 카카오에 연결하지 않고, 체험 모드에서 예시 계정으로 들어가요. */
-function KakaoMark({size=20}: {size?:number}) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.2C6.6 3.2 2.2 6.6 2.2 10.9c0 2.7 1.8 5.1 4.6 6.5l-.9 3.4c-.1.4.3.7.6.5l4-2.7c.5.1 1 .1 1.5.1 5.4 0 9.8-3.5 9.8-7.8S17.4 3.2 12 3.2Z"/></svg>
-}
-const kakaoButton='inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#fee500] px-4 text-[15px] font-bold text-[#191919] transition hover:bg-[#f5dc00]'
-function KakaoDialog({who,close,done}: {who:string;close:()=>void;done:()=>void}) {
-  const dialog=useRef<HTMLDialogElement>(null), finish=useRef(done)
-  const [checking,setChecking]=useState(false)
-  finish.current=done
-  useEffect(()=>{const el=dialog.current;if(el&&!el.open)el.showModal();document.body.style.overflow='hidden';return ()=>{document.body.style.overflow='';el?.close()}},[])
-  useEffect(()=>{if(!checking)return;const timer=window.setTimeout(()=>finish.current(),1100);return ()=>window.clearTimeout(timer)},[checking])
-  return <dialog ref={dialog} aria-labelledby="kakao-dialog-title" onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===e.currentTarget)close()}} className="coach-picker mx-auto mt-auto mb-0 w-full max-w-none overflow-hidden rounded-t-[24px] bg-white text-ink md:my-auto md:max-w-[400px] md:rounded-[24px]">
-    <div className="relative px-6 pt-12 pb-[max(24px,env(safe-area-inset-bottom))] text-center sm:px-8"><button type="button" onClick={close} aria-label="닫기" className="absolute top-3 right-3 grid h-11 w-11 place-items-center rounded-xl text-muted hover:bg-page"><Icon name="close" size={22}/></button>
-      <span className="mx-auto grid h-18 w-18 place-items-center rounded-[22px] bg-[#fee500] text-[#191919]"><KakaoMark size={40}/></span>
-      <h2 id="kakao-dialog-title" className="mt-5 text-2xl font-extrabold tracking-[-.04em]">카카오로 로그인</h2><p className="mt-2 text-[15px] leading-relaxed text-muted">비밀번호를 따로 만들지 않고<br/>카카오 계정으로 FormMate를 시작해요.</p>
-      <p className="mt-6 flex items-center justify-between rounded-xl bg-page px-4 py-3 text-[15px]"><span className="text-muted">로그인할 회원</span><strong>{who}</strong></p>
-      <div className="mt-4 grid gap-1"><button type="button" disabled={checking} onClick={()=>setChecking(true)} className={`${kakaoButton} disabled:cursor-wait disabled:opacity-70`}><KakaoMark/><span role="status">{checking?'로그인하는 중':'카카오로 계속하기'}</span></button><Button kind="ghost" onClick={close}>다른 방법으로 로그인</Button></div>
-      <p className="mt-3 text-[13px] text-muted">체험용 화면이라 실제 카카오 계정에는 연결되지 않아요.</p></div>
-  </dialog>
-}
-// 관리자 로그인. 어디에도 링크가 없고 #admin 주소로만 들어와요. 주소를 숨기는 것은 보안이 아니라서, 서버를 연결하면 권한은 서버가 확인해야 해요.
-function AdminLogin({signIn}: {signIn:(values:SignInValues)=>Promise<void>}) {
-  const {pending,error,run}=useAction()
-  const enter=()=>void run(()=>signIn({name:'관리자',role:'관리자'}))
-  return <div className={`${section} mx-auto max-w-md p-6 sm:p-10`}><h1 className="text-[32px] font-extrabold tracking-[-.04em]">관리자 로그인</h1><p className="mt-2 text-[15px] text-muted">체험용 화면이라 입력한 내용은 저장되지 않아요.</p>
-    <form className="mt-6 grid gap-4" onSubmit={e=>{e.preventDefault();enter()}}><label className="block text-sm font-bold">이메일<input required type="email" className={`${field} mt-1.5`} placeholder="name@example.com"/></label><label className="block text-sm font-bold">비밀번호<input required minLength={4} type="password" className={`${field} mt-1.5`} placeholder="4자 이상, 실제 비밀번호는 쓰지 마세요"/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}<div className="grid gap-1"><Button type="submit" disabled={pending}>체험 로그인</Button>{allowSkip&&<Button kind="secondary" disabled={pending} onClick={enter}>로그인 없이 임시로 넘어가기</Button>}</div></form></div>
-}
+/* ---------- 로그인 ---------- */
 function Auth({signIn,user,notice,signOut}: {signIn:(values:SignInValues)=>Promise<void>;user?:Member;notice:string;signOut:()=>void}) {
   const [password,setPassword]=useState('')
   const {pending,error,run}=useAction()
-  const [signup,setSignup]=useState(false),[role,setRole]=useState<Member['role']>('일반 회원'),[name,setName]=useState(''),[email,setEmail]=useState(''),[coach,setCoach]=useState(0)
-  const [kakao,setKakao]=useState(false),[agreed,setAgreed]=useState(false)
-  const trainer=role==='트레이너'
-  const joining=signup&&trainer
-  // 회원가입한 트레이너는 새 계정이 되어 승인을 기다려요.
-  const demoSignIn=()=>void run(()=>signIn(trainer&&!signup?{name:coaches[coach].name,role,coach}:{name:name.trim()||email.split('@')[0],role,email}))
-  return <div className={`${section} mx-auto max-w-md p-6 sm:p-10`}><h1 className="text-[32px] font-extrabold tracking-[-.04em]">{signup?'회원가입':'로그인'}</h1>{isDemo&&<p className="mt-2 text-[15px] text-muted">체험용 화면이라 입력한 내용은 저장되지 않아요.</p>}{notice&&<p role="alert" className="mt-3 rounded-xl bg-[#fff3dc] p-3.5 text-[15px] text-[#704600]">{notice}</p>}{!isDemo&&user&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[15px] text-muted">{user.name}님으로 로그인했어요.</p><Button kind="ghost" onClick={signOut}>로그아웃</Button></div>}
-      {!isDemo?<form className="mt-6 grid gap-4" onSubmit={e=>{e.preventDefault();void run(()=>signIn({name:'',role:'일반 회원',email,password}))}}><label className="block text-sm font-bold">이메일<input required type="email" autoComplete="username" className={`${field} mt-1.5`} placeholder="name@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-bold">비밀번호<input required type="password" autoComplete="current-password" className={`${field} mt-1.5`} value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}<Consent agreed={agreed} change={setAgreed}/><div className="grid"><Button type="submit" disabled={pending||!agreed}>{pending?'로그인 중':'로그인'}</Button></div></form>:<>
-      <div role="group" aria-label="회원 유형" className="my-6 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-[#eceff5] p-1">{(['일반 회원','트레이너'] as const).map(r=><button key={r} type="button" aria-pressed={r===role} onClick={()=>setRole(r)} className={`min-h-11 rounded-[9px] text-[15px] font-bold ${r===role?'bg-white text-ink shadow-sm':'text-muted hover:text-ink'}`}>{r}</button>)}</div>
-      <form className="grid gap-4" onSubmit={e=>{e.preventDefault();demoSignIn()}}>{trainer&&!signup&&<label className="block text-sm font-bold">체험할 코치<select className={`${field} mt-1.5`} value={coach} onChange={e=>setCoach(+e.target.value)}>{allCoaches().map(c=><option key={c.id} value={c.id}>{c.name} 코치 ({c.approval&&c.approval.status!=='APPROVED'?(c.approval.status==='PENDING'?'승인 대기':'반려됨'):sportText(c.specialties)})</option>)}</select></label>}{signup&&<label className="block text-sm font-bold">이름<input required className={`${field} mt-1.5`} value={name} onChange={e=>setName(e.target.value)} placeholder="표시할 이름"/></label>}<label className="block text-sm font-bold">이메일<input required type="email" className={`${field} mt-1.5`} placeholder="name@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-bold">비밀번호<input required minLength={4} type="password" className={`${field} mt-1.5`} placeholder="4자 이상, 실제 비밀번호는 쓰지 마세요"/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}<Consent agreed={agreed} change={setAgreed}/><div className="grid gap-1"><Button type="submit" disabled={!agreed}>{signup?'체험 계정 만들기':'체험 로그인'}</Button>{allowSkip&&trainer&&!signup&&<Button kind="secondary" onClick={demoSignIn}>로그인 없이 임시로 넘어가기</Button>}<Button kind="ghost" onClick={()=>setSignup(!signup)}>{signup?'이미 계정이 있어요':'처음이라면 회원가입'}</Button></div></form>
-      <div className="mt-4 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">또는</div>
-      <button type="button" aria-haspopup="dialog" disabled={!agreed} onClick={()=>setKakao(true)} className={`${kakaoButton} mt-4 disabled:cursor-not-allowed disabled:opacity-50`}><KakaoMark/>카카오 로그인</button>
-      {kakao&&<KakaoDialog who={joining?'새 트레이너':trainer?`${coaches[coach].name} 코치`:'일반 회원'} close={()=>setKakao(false)} done={()=>{setKakao(false);void run(()=>signIn(joining?{name:'카카오 트레이너',role,email:'kakao-trainer@example.com'}:trainer?{name:coaches[coach].name,role,coach}:{name:'카카오 회원',role,email:'kakao@example.com'}))}}/>}</>}
+  const [email,setEmail]=useState(''),[agreed,setAgreed]=useState(false),[role,setRole]=useState<SignInValues['role']>('MEMBER')
+  return <div className={`${section} mx-auto max-w-md p-6 sm:p-10`}><h1 className="text-[32px] font-extrabold tracking-[-.04em]">로그인</h1>{notice&&<p role="alert" className="mt-3 rounded-xl bg-[#fff3dc] p-3.5 text-[15px] text-[#704600]">{notice}</p>}{user&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[15px] text-muted">{user.name}님으로 로그인했어요.</p><Button kind="ghost" onClick={signOut}>로그아웃</Button></div>}
+      <form className="mt-6 grid gap-4" onSubmit={e=>{e.preventDefault();void run(()=>signIn({email,password,role}))}}><div role="group" aria-label="회원 유형" className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-[#eceff5] p-1">{([['MEMBER','일반 회원'],['TRAINER','트레이너']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={id===role} onClick={()=>setRole(id)} className={`min-h-11 rounded-[9px] text-[15px] font-bold ${id===role?'bg-white text-ink shadow-sm':'text-muted hover:text-ink'}`}>{label}</button>)}</div><label className="block text-sm font-bold">이메일<input required type="email" autoComplete="username" className={`${field} mt-1.5`} placeholder="name@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-bold">비밀번호<input required type="password" autoComplete="current-password" className={`${field} mt-1.5`} value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}<Consent agreed={agreed} change={setAgreed}/><div className="grid"><Button type="submit" disabled={pending||!agreed}>{pending?'로그인 중':'로그인'}</Button></div></form>
   </div>
 }
 /* ---------- 트레이너 화면 ---------- */
@@ -994,7 +932,7 @@ function TrainerThread({thread,actions,back}: {thread:Thread;actions:TrainerActi
   const panel=result?<MemberResult result={result} jump={resultClip?m=>jump(resultClip,m.timeMs/1000,m):undefined}/>:measured?<AttachedResult analysis={measured.analysis}/>:<p className="text-[15px] text-muted">이 회원은 측정 결과를 첨부하지 않았어요.</p>
   return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_330px]"><section aria-label={`${memberName(thread)} 회원과의 대화`} className="flex min-w-0 flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-line p-3 sm:px-5"><span className="md:hidden"><Button kind="ghost" onClick={back}><Icon name="back" size={17}/>목록</Button></span><MemberBadge name={memberName(thread)} size="h-11 w-11 text-sm"/><h2 className="flex-1 text-lg font-extrabold">{memberName(thread)} 회원</h2><AnswerCount thread={thread}/><ReportButton member={memberName(thread)} place="피드백 채팅"/>{done?<Status value="종료"/>:<Button kind="secondary" disabled={!answered||!!thread.closeRequestedAt} onClick={()=>setClosing(true)}>종료 제안</Button>}</header>
-      {thread.closeRequestedAt&&!done&&<p role="status" className="border-b border-line bg-[#fff3dc] p-4 text-[15px] text-[#704600] sm:px-5"><strong className="block">종료를 제안했어요. 회원의 답을 기다리고 있어요.</strong><span className="text-sm">새 메시지를 보내면 제안이 취소돼요.{isDemo&&thread.member&&' 체험용 회원은 잠시 뒤 자동으로 동의해요.'}</span></p>}
+      {thread.closeRequestedAt&&!done&&<p role="status" className="border-b border-line bg-[#fff3dc] p-4 text-[15px] text-[#704600] sm:px-5"><strong className="block">종료를 제안했어요. 회원의 답을 기다리고 있어요.</strong><span className="text-sm">새 메시지를 보내면 제안이 취소돼요.</span></p>}
       {closing&&!done&&!thread.closeRequestedAt&&<div role="group" aria-label="종료 제안 확인" className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-[#fff6f7] p-4 sm:px-5"><p className="text-[15px]"><strong className="block">회원에게 종료를 제안할까요?</strong><span className="text-sm text-muted">아직 답변이 {left}회 남아서 회원이 동의해야 종료돼요.</span></p><div className="flex gap-2"><Button kind="secondary" onClick={()=>setClosing(false)}>계속하기</Button><Button disabled={pending} onClick={()=>{void run(()=>actions.proposeClose(thread));setClosing(false)}}>제안하기</Button></div></div>}
       {(measured?.result||measured?.analysis)&&<details className="border-b border-line px-4 sm:px-5 xl:hidden"><summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-[15px] font-bold">회원의 측정 결과 보기<Status value={levelNames[(measured.result??measured.analysis)!.overallLevel]}/></summary><div className="mx-auto max-w-[480px] pt-2 pb-5">{panel}</div></details>}
       {clip&&<div className="border-b border-line p-3 sm:px-5 sm:py-4"><div className="mx-auto max-w-[460px]"><ClipPlayer clip={clip} label={clip.name} clock={clock} seek={seek} playing={playing} toggle={toggle} focus={focus} onFail={clip.videoId===undefined?undefined:()=>actions.reloadVideo(thread.id,clip.videoId!)}/></div></div>}
@@ -1008,7 +946,7 @@ function TrainerChats({threads,error,active,select,actions,go}: {error:string;th
   useEffect(()=>{const q=window.matchMedia('(min-width: 768px)'),on=()=>setWide(q.matches);q.addEventListener('change',on);return ()=>q.removeEventListener('change',on)},[])
   const groups=[{title:'답변할 대화',list:threads.filter(needsReply)},{title:'회원 답을 기다리는 대화',list:threads.filter(t=>t.status==='ANSWERED')},{title:'종료한 대화',list:threads.filter(ended)}]
   const reading=useRef<number|undefined>(undefined)
-  const ordered=groups.flatMap(g=>g.list), shown=threads.find(t=>t.id===active)??(wide?(isDemo?undefined:threads.find(t=>t.id===reading.current))??ordered[0]:undefined)
+  const ordered=groups.flatMap(g=>g.list), shown=threads.find(t=>t.id===active)??(wide?threads.find(t=>t.id===reading.current)??ordered[0]:undefined)
   reading.current=shown?.id
   return <><Title title="채팅" desc="영상을 멈춘 장면에 바로 답변을 남길 수 있어요."/>{error&&<p role="alert" className="mb-4 text-[15px] font-semibold text-[#b92531]">{error}</p>}{ordered.length?<div className={`${section} grid grid-cols-[minmax(0,1fr)] overflow-hidden md:grid-cols-[270px_minmax(0,1fr)]`}>
     <nav aria-label="회원 대화" className={`border-line md:block md:border-r ${shown?'hidden':''}`}>{groups.map(g=>g.list.length>0&&<section key={g.title}><h2 className="border-b border-line bg-page/60 px-4 py-3 text-sm font-extrabold">{g.title} {g.list.length}</h2>{g.list.map(t=><button key={t.id} type="button" onClick={()=>select(t.id)} aria-current={shown?.id===t.id?'true':undefined} className={`flex w-full items-center gap-3 border-b border-line p-4 text-left hover:bg-page ${shown?.id===t.id?'bg-[#edf2ff]':''}`}><MemberBadge name={memberName(t)} size="h-11 w-11 text-sm"/><span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-2"><strong className="text-[15px]">{memberName(t)}</strong><span className="shrink-0 text-[13px] text-muted">{ago(t.lastMessageAt)}</span></span><span className="mt-0.5 block truncate text-sm text-muted">{(t.messages.at(-1)??t.preview)?.text}</span></span></button>)}</section>)}</nav>
@@ -1020,19 +958,18 @@ function TrainerCalls({online,pending,error,toggle,requests,busy,accept,decline,
       {waiting.length?<ul className="mt-6 space-y-2">{waiting.map(r=><li key={r.key} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white/10 p-4"><MemberBadge name={r.member}/><div className="min-w-0 flex-1 basis-48"><p className="flex flex-wrap items-baseline gap-x-2.5"><strong className="text-lg">{r.member} 회원</strong><span className="text-sm text-[#7ee2b8]">{kindLabel[r.kind]}</span></p><p className="truncate text-[15px] text-[#c8d3e6]">{r.text}</p></div>{r.status==='READY'?<p role="status" className="text-[15px] font-semibold">회원의 답을 기다려요 <TimeLeft until={r.expiresAt??0}/></p>:<div className="flex gap-2"><button type="button" disabled={pending} onClick={()=>decline(r)} className="min-h-11 rounded-xl bg-white/12 px-4 text-sm font-bold hover:bg-white/20">거절</button><Button disabled={pending||(r.kind==='DIRECT_CALL'&&busy)} onClick={()=>accept(r)}><Icon name="video" size={17}/>{acceptLabel[r.kind]}</Button></div>}</li>)}</ul>:<p className="mt-6 rounded-2xl bg-white/10 p-4 text-[15px] text-[#c8d3e6]">지금 기다리는 통화가 없어요.</p>}</section>
     <section className="mx-auto max-w-3xl"><SectionTitle title="지난 통화"/>{history.length?<div className={`${section} divide-y divide-line`}>{history.map(h=><div key={h.id} className="p-4 sm:px-5"><div className="flex items-center gap-3.5"><MemberBadge name={memberName(h)} size="h-11 w-11 text-sm"/><div className="min-w-0 flex-1"><strong className="text-[15px]">{memberName(h)} 회원</strong><p className="text-sm text-muted">{dateText(h.endedAt)}</p></div><span className="text-[15px] font-semibold tabular-nums">{timeLabel(h.duration)}</span><ReportButton member={memberName(h)} place="영상통화"/></div>{h.review&&<div className="mt-3"><ReceivedReview review={h.review}/></div>}</div>)}</div>:<Empty text="아직 마친 통화가 없어요."/>}</section></>
 }
-const priceUnit = isDemo ? '크레딧' : '원'
 const priceInput = (won: number | null) => won === null ? '' : String(won)
 function PriceField({label,value,change}: {label:string;value:string;change:(value:string)=>void}) {
-  return <label className="text-[15px] font-bold">{label}<span className="relative mt-2 block"><input type="number" placeholder={isDemo?'0이면 무료':'비우면 표시 안 함'} inputMode="numeric" min={isDemo?0:1000} max={1000000} step={1} className={`${field} ${isDemo?'pr-16':'pr-9'} text-[15px] font-normal`} value={value} onChange={e=>change(e.target.value)}/><span className="absolute top-1/2 right-3 -translate-y-1/2 text-[15px] font-normal text-muted">{priceUnit}</span></span></label>
+  return <label className="text-[15px] font-bold">{label}<span className="relative mt-2 block"><input type="number" placeholder="0이면 무료" inputMode="numeric" min={0} max={1000000} step={1} className={`${field} pr-16 text-[15px] font-normal`} value={value} onChange={e=>change(e.target.value)}/><span className="absolute top-1/2 right-3 -translate-y-1/2 text-[15px] font-normal text-muted">크레딧</span></span></label>
 }
 function TrainerSettings({coach,save,online,toggle,sound,setSound}: {coach:number;save:(patch:Partial<Coach>,photo?:File)=>Promise<void>;online:boolean;toggle:()=>void;sound:boolean;setSound:(on:boolean)=>void}) {
   const c=coaches[coach]
   const [draft,setDraft]=useState({bio:c.bio,certification:c.certification,callPrice:priceInput(c.callPrice),feedbackPrice:priceInput(c.feedbackPrice),feedbackAnswerLimit:c.feedbackAnswerLimit,specialties:c.specialties,photoUrl:c.photoUrl}),[error,setError]=useState(''),[saved,setSaved]=useState(false),[photoFile,setPhotoFile]=useState<File>()
   const saving=useAction()
-  // 가격은 비워 둘 수 있어요. 체험 모드에서는 비우면 요청을 받지 않고, 0이면 무료예요. 서버는 아직 0을 받지 않아요.
-  const cost=(text:string)=>text.trim()?Number(text):null, callPrice=cost(draft.callPrice), feedbackPrice=cost(draft.feedbackPrice), valid=(n:number|null)=>n===null||(isDemo&&n===0)||(Number.isInteger(n)&&n>=1000&&n<=1000000)
+  // 가격은 비워 둘 수 있어요.
+  const cost=(text:string)=>text.trim()?Number(text):null, callPrice=cost(draft.callPrice), feedbackPrice=cost(draft.feedbackPrice), valid=(n:number|null)=>n===null||n===0||(Number.isInteger(n)&&n>=1000&&n<=1000000)
   const changed=feedbackPrice!==c.feedbackPrice||draft.feedbackAnswerLimit!==c.feedbackAnswerLimit||draft.bio!==c.bio||draft.certification!==c.certification||callPrice!==c.callPrice||draft.photoUrl!==c.photoUrl||draft.specialties.join()!==c.specialties.join()
-  const problem=!draft.bio.trim()?'소개를 입력해 주세요.':!draft.specialties.length?'전문 종목을 하나 이상 골라 주세요.':!valid(callPrice)||!valid(feedbackPrice)?`${valid(callPrice)?'피드백 채팅':'영상통화'} 가격은 ${isDemo?'0이나 1,000에서 1,000,000 사이의 숫자':'1,000원에서 1,000,000원 사이'}로 입력해 주세요.`:''
+  const problem=!draft.bio.trim()?'소개를 입력해 주세요.':!draft.specialties.length?'전문 종목을 하나 이상 골라 주세요.':!valid(callPrice)||!valid(feedbackPrice)?`${valid(callPrice)?'피드백 채팅':'영상통화'} 가격은 0이나 1,000에서 1,000,000 사이의 숫자로 입력해 주세요.`:''
   function edit(patch:Partial<typeof draft>){setDraft({...draft,...patch});setSaved(false);saving.setError('')}
   function photo(file?:File){if(!file)return;const problem=photoProblem(file);setError(problem);if(problem)return;setPhotoFile(file);edit({photoUrl:URL.createObjectURL(file)})}
   function submit(e:FormEvent){
@@ -1050,24 +987,23 @@ function TrainerSettings({coach,save,online,toggle,sound,setSound}: {coach:numbe
         <label className="text-[15px] font-bold">소개<textarea rows={3} maxLength={500} className={`${field} mt-2 block resize-y text-[15px] font-normal`} value={draft.bio} onChange={e=>edit({bio:e.target.value})}/><span className="mt-1 block text-right text-[13px] font-normal text-muted">{draft.bio.length} / 500자</span></label>
         <fieldset><legend className="mb-2 text-[15px] font-bold">전문 종목</legend><div className="flex flex-wrap gap-2">{exercises.map(x=>{const on=draft.specialties.includes(x);return <button key={x} type="button" aria-pressed={on} onClick={()=>edit({specialties:exercises.filter(y=>y===x?!on:draft.specialties.includes(y))})} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-bold ${on?'bg-ink text-white':'border border-line hover:bg-page'}`}>{on&&<Icon name="check" size={16}/>}{exerciseNames[x]}</button>})}</div></fieldset>
         <label className="text-[15px] font-bold">자격<input maxLength={60} className={`${field} mt-2 text-[15px] font-normal`} value={draft.certification} onChange={e=>edit({certification:e.target.value})}/></label>
-        <section className="border-t border-line pt-6"><h2 className="text-lg font-extrabold">피드백 채팅</h2><p className="mt-0.5 text-sm text-muted">정한 횟수만큼 답변하면 대화가 자동으로 종료돼요. 바꾼 횟수는 새 요청부터 적용돼요.{isDemo&&' 가격을 비우면 요청을 받지 않고, 0이면 무료예요.'}</p><div className="mt-4 grid gap-5 sm:grid-cols-2"><PriceField label={isDemo?'요청 한 번 가격':'요청 한 번 안내 가격'} value={draft.feedbackPrice} change={v=>edit({feedbackPrice:v})}/>
+        <section className="border-t border-line pt-6"><h2 className="text-lg font-extrabold">피드백 채팅</h2><p className="mt-0.5 text-sm text-muted">정한 횟수만큼 답변하면 대화가 자동으로 종료돼요. 바꾼 횟수는 새 요청부터 적용돼요. 가격을 비우면 요청을 받지 않고, 0이면 무료예요.</p><div className="mt-4 grid gap-5 sm:grid-cols-2"><PriceField label="요청 한 번 가격" value={draft.feedbackPrice} change={v=>edit({feedbackPrice:v})}/>
           <div role="group" aria-label="최대 답변 횟수"><span className="text-[15px] font-bold">최대 답변 횟수</span><div className="mt-2 flex h-11 items-center justify-between rounded-xl border border-line"><button type="button" aria-label="횟수 줄이기" disabled={draft.feedbackAnswerLimit<=1} onClick={()=>edit({feedbackAnswerLimit:draft.feedbackAnswerLimit-1})} className="grid h-full w-12 place-items-center rounded-l-xl text-2xl hover:bg-page disabled:text-[#c3cbd8]">−</button><output aria-live="polite" className="text-lg font-extrabold tabular-nums">{draft.feedbackAnswerLimit}회</output><button type="button" aria-label="횟수 늘리기" disabled={draft.feedbackAnswerLimit>=20} onClick={()=>edit({feedbackAnswerLimit:draft.feedbackAnswerLimit+1})} className="grid h-full w-12 place-items-center rounded-r-xl text-2xl hover:bg-page disabled:text-[#c3cbd8]">+</button></div></div></div></section>
-        <section className="border-t border-line pt-6"><h2 className="text-lg font-extrabold">영상통화</h2><p className="mt-0.5 mb-4 text-sm text-muted">{isDemo?'통화가 연결되면 이만큼 크레딧이 쌓여요. 비우면 요청을 받지 않고, 0이면 무료예요.':'가격은 프로필에 보여주기만 하고 이 앱에서 결제받지는 않아요. 비우면 표시하지 않아요.'}</p><div className="grid gap-5 sm:grid-cols-2"><PriceField label={isDemo?'15분 가격':'15분 안내 가격'} value={draft.callPrice} change={v=>edit({callPrice:v})}/></div></section>
+        <section className="border-t border-line pt-6"><h2 className="text-lg font-extrabold">영상통화</h2><p className="mt-0.5 mb-4 text-sm text-muted">통화가 연결되면 이만큼 크레딧이 쌓여요. 비우면 요청을 받지 않고, 0이면 무료예요.</p><div className="grid gap-5 sm:grid-cols-2"><PriceField label="15분 가격" value={draft.callPrice} change={v=>edit({callPrice:v})}/></div></section>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5"><p role="status" className={`text-[15px] font-semibold ${saved&&!changed?'text-[#087653]':'text-[#b92531]'}`}>{problem||saving.error||(saved&&!changed?'저장했어요.':'')}</p><Button type="submit" disabled={saving.pending||!changed||!!problem}>{saving.pending?'저장 중':'변경 사항 저장'}</Button></div></form>
       <div className="grid gap-5 lg:sticky lg:top-24"><section className={`${section} divide-y divide-line px-5`}>{[...(approved(c)?[{label:'통화 받기',text:online?'회원에게 온라인으로 보여요':'회원에게 오프라인으로 보여요',on:online,toggle}]:[]),{label:'요청 알림음',text:sound?'새 요청이 오면 소리가 나요':'화면 알림만 떠요',on:sound,toggle:()=>setSound(!sound)}].map(o=><div key={o.label} className="flex items-center justify-between gap-4 py-4"><div><strong className="text-[15px]">{o.label}</strong><p className="text-sm text-muted">{o.text}</p></div><Switch on={o.on} toggle={o.toggle} label={o.label}/></div>)}</section>
-        <section aria-label="회원에게 보이는 모습"><h2 className="mb-2 text-sm font-bold text-muted">회원에게 이렇게 보여요</h2><div className="rounded-[20px] bg-navy p-6 text-white"><div className="flex items-center gap-4"><Avatar id={coach} photo={draft.photoUrl} size="h-20 w-20"/><div className="min-w-0"><p className="text-xl font-extrabold tracking-[-.03em]">{c.name} 코치</p><p className="text-[15px] text-[#c8d3e6]">{sportText(draft.specialties)||'전문 종목 없음'}</p></div></div><p className="mt-4 text-[15px] leading-relaxed break-words text-[#dbe4f4]">{draft.bio||'소개가 비어 있어요.'}</p><p className="mt-4 border-t border-white/15 pt-4 text-[15px] text-[#c8d3e6]">{draft.certification}</p><dl className="mt-3 space-y-2">{([['피드백 채팅',feedbackPrice,`답변 최대 ${draft.feedbackAnswerLimit}회`],['영상통화',callPrice,'15분']] as const).map(([name,cost,unit])=><div key={name} className="flex items-baseline justify-between gap-3"><dt className="text-[15px] text-[#c8d3e6]">{name}</dt><dd className="text-right">{(cost!==null||isDemo)&&<strong className="text-xl tracking-[-.03em]">{cost===null?'가격 미정':valid(cost)?priceText(cost):'-'}</strong>}<span className="ml-1.5 text-sm text-[#c8d3e6]">{unit}</span></dd></div>)}</dl></div></section></div></div></>
+        <section aria-label="회원에게 보이는 모습"><h2 className="mb-2 text-sm font-bold text-muted">회원에게 이렇게 보여요</h2><div className="rounded-[20px] bg-navy p-6 text-white"><div className="flex items-center gap-4"><Avatar id={coach} photo={draft.photoUrl} size="h-20 w-20"/><div className="min-w-0"><p className="text-xl font-extrabold tracking-[-.03em]">{c.name} 코치</p><p className="text-[15px] text-[#c8d3e6]">{sportText(draft.specialties)||'전문 종목 없음'}</p></div></div><p className="mt-4 text-[15px] leading-relaxed break-words text-[#dbe4f4]">{draft.bio||'소개가 비어 있어요.'}</p><p className="mt-4 border-t border-white/15 pt-4 text-[15px] text-[#c8d3e6]">{draft.certification}</p><dl className="mt-3 space-y-2">{([['피드백 채팅',feedbackPrice,`답변 최대 ${draft.feedbackAnswerLimit}회`],['영상통화',callPrice,'15분']] as const).map(([name,cost,unit])=><div key={name} className="flex items-baseline justify-between gap-3"><dt className="text-[15px] text-[#c8d3e6]">{name}</dt><dd className="text-right">{cost!==null&&<strong className="text-xl tracking-[-.03em]">{valid(cost)?priceText(cost):'-'}</strong>}<span className="ml-1.5 text-sm text-[#c8d3e6]">{unit}</span></dd></div>)}</dl></div></section></div></div></>
 }
 
-// 서버 모드에서 로그인해야 열리는 회원 화면. 홈과 측정 결과(예시 포함)는 열려 있어요.
+// 로그인해야 열리는 회원 화면. 홈은 로그인하지 않아도 열려요.
 const memberOnly:Page[] = ['analysis','trainers','trainer','chat','matching','call','summary','profile']
 function Waiting({text,error,retry}: {text:string;error?:string;retry?:()=>void}) {
   return <div className={`${section} grid justify-items-center gap-4 p-12 text-center`}>{error?<><p role="alert" className="text-[15px] font-semibold text-[#b92531]">{error}</p><Button onClick={retry}>다시 불러오기</Button></>:<p role="status" className="text-[15px] text-muted">{text}</p>}</div>
 }
 export default function App() {
-  // isDemo는 실행 중에 바뀌지 않아서 훅 순서가 바뀌지 않아요.
-  const store=isDemo?useDemoStore():useServerStore()
+  const store=useServerStore()
   const {user,reports,matching,call,myCalls,requests,busy,online}=store
-  const [route,setPage]=useState<Page>(currentPage),[report,setReport]=useState<Report>(()=>sampleOf('SQUAT')),[coach,setCoach]=useState(0),[active,setActive]=useState<number|null>(null),[draft,setDraft]=useState<CallDraft>()
+  const [route,setPage]=useState<Page>(currentPage),[report,setReport]=useState<Report>(),[coach,setCoach]=useState(0),[active,setActive]=useState<number|null>(null),[draft,setDraft]=useState<CallDraft>()
   // 트레이너: 열어 둔 채팅, 알림음
   const [working,setWorking]=useState<number|null>(null),[sound,setSound]=useState(true)
   const trainer=user?.role==='트레이너'?user.coach??0:undefined
@@ -1090,7 +1026,7 @@ export default function App() {
   const calling=useAction(setLoadError), answeringRequest=useAction(setLoadError), switching=useAction(setLoadError)
   // 로그인 안내에서 로그인하면 원래 가려던 화면으로 가요.
   const returnTo=useRef<Page|undefined>(undefined)
-  const locked=!isDemo&&!user&&memberOnly.includes(page)
+  const locked=!user&&memberOnly.includes(page)
   const coachOpen=coachList().some(c=>c.id===coach)
   const preparing=trainer!==undefined&&(store.profileLoading||!coaches[trainer])&&trainerNav.some(n=>n.id===page)
 
@@ -1102,7 +1038,7 @@ export default function App() {
       if(q.kind==='FEEDBACK'&&accept){setWorking(q.id);go('replies')}
     })
   }
-  function signOut(){void store.signOut().catch(showError);setWorking(null);setActive(null);setDraft(undefined);returnTo.current=undefined;go(admin?'admin':'home')}
+  function signOut(){void store.signOut().catch(showError);setWorking(null);setActive(null);setDraft(undefined);returnTo.current=undefined;go('home')}
   async function signIn(values:SignInValues){
     const member=await store.signIn(values)
     const back=returnTo.current;returnTo.current=undefined
@@ -1110,14 +1046,11 @@ export default function App() {
   }
 
   function startCall(c:CallRequest){void calling.run(()=>store.startCall(c))}
-  // 체험 모드에서는 로그인한 회원의 크레딧을 써서, 새로 요청하기 전에 로그인이 필요해요.
-  function needLogin(){if(!isDemo||user)return false;askLogin('요청하려면 먼저 로그인해 주세요.');return true}
   function requestCall(id:number,result?:Analysis){
-    if(needLogin())return
     if(myCalls.some(c=>c.coach===id&&openCall(c))){go('trainers');return}
     setDraft({coach:id,result})
   }
-  async function submitCall(values:AutoMatch){
+  async function submitCall(values:AutoMatch&{credits:number}){
     const target=draft?.coach
     try {await store.submitCall({...values,coach:target})}
     catch(e) {
@@ -1140,22 +1073,21 @@ export default function App() {
   },[call?.id])
   // 계정이 바뀌면 화면에 남은 이전 계정의 내용을 비워요.
   useEffect(()=>{
-    if(isDemo)return
-    setReport(sampleOf('SQUAT'));setActive(null);setWorking(null);setDraft(undefined);setLoadError('');setNotices(false)
+    setReport(undefined);setActive(null);setWorking(null);setDraft(undefined);setLoadError('');setNotices(false)
   },[store.userId])
-  useEffect(()=>{if(!isDemo&&store.notice&&!user&&page!=='home'){if(page!=='auth')returnTo.current=page;go('auth')}},[store.notice])
-  useEffect(()=>{if(!isDemo&&(page==='home'||page==='trainers'))store.reloadTrainers()},[page])
+  useEffect(()=>{if(store.notice&&!user&&page!=='home'){if(page!=='auth')returnTo.current=page;go('auth')}},[store.notice])
+  useEffect(()=>{if(page==='home'||page==='trainers')store.reloadTrainers()},[page])
   const main=useRef<HTMLElement>(null), bell=useRef<HTMLButtonElement>(null)
   useEffect(()=>{const apply=()=>{setPage(currentPage());setDraft(undefined);setReporting(undefined);setCharging(undefined);if(currentPage()!=='auth')setLoginReason('');setNotices(false);setLoadError('');window.scrollTo(0,0)};window.addEventListener('hashchange',apply);return ()=>window.removeEventListener('hashchange',apply)},[])
   useEffect(()=>{if(page!=='home')main.current?.focus({preventScroll:true})},[page])
   function show(r:Report){setLoadError('');setReport(r);go('result')}
   // 지난 기록은 서버에서 다시 받아온다. 영상은 저장하지 않으므로 판정과 피드백만 보인다.
   function open(id:number){getAnalysis(id).then(show,error=>setLoadError(error instanceof ApiError?error.message:'결과를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.'))}
-  function finish(r:Report){if(report.clip?.url)URL.revokeObjectURL(report.clip.url);store.addReport(summarize(r));show(r)}
+  function finish(r:Report){if(report?.clip?.url)URL.revokeObjectURL(report.clip.url);store.addReport(summarize(r));show(r)}
   function selectCoach(id:number){setCoach(id);go('trainer')}
   // 영상과 관절선은 보내지 않고 판정과 피드백만 보낸다.
   function shareable({clip:_clip,track:_track,warnings:_warnings,...result}:Report):Analysis{return result}
-  function openChat(id:number,result?:Analysis){if(!store.myThreads.some(t=>t.coach===id&&!ended(t)&&t.status!=='DRAFT')&&needLogin())return;store.openChat(id,result).then(thread=>{setActive(thread);go('chat')},showError)}
+  function openChat(id:number,result?:Analysis){store.openChat(id,result).then(thread=>{setActive(thread);go('chat')},showError)}
   const chatActions:ChatActions={send:store.sendMessage,cancel:store.cancelThread,end:store.endThread,answerClose:store.answerClose,review:store.reviewThread,load:store.loadThread,reloadVideo:store.reloadVideo}
   const trainerActions:TrainerActions={answer:store.sendAnswer,proposeClose:store.proposeClose,load:store.loadThread,reloadVideo:store.reloadVideo}
   const memberCalls=<MemberCalls calls={myCalls.filter(c=>['WAITING','TRAINER_READY','DECLINED','EXPIRED'].includes(c.status))} busy={calling.pending} start={startCall} cancel={c=>void calling.run(()=>store.cancelCall(c))} chat={id=>openChat(id)}/>
@@ -1164,7 +1096,7 @@ export default function App() {
   function links(mobile=false){return menu.map(n=><a aria-current={n.id===activeNav?'page':undefined} key={n.id} href={`#${n.id}`} onClick={()=>{setNotices(false);if(n.id==='chat')setActive(null);if(n.id==='replies')setWorking(null)}} className={mobile?`flex min-h-[61px] min-w-0 flex-1 flex-col items-center justify-center gap-1 text-center text-xs font-bold ${n.id===activeNav?'text-brand-dark':'text-muted'}`:`relative flex h-full min-h-11 items-center whitespace-nowrap px-3 text-[15px] font-bold transition hover:text-brand-dark lg:px-4 ${n.id===activeNav?'text-brand-dark after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-t-sm after:bg-brand lg:after:inset-x-4':'text-muted'}`}>{mobile&&<Icon name={n.icon} size={20}/>}<span className="flex items-center gap-1.5">{n.label}{!!badge[n.id]&&<span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#d92f3c] px-1.5 text-xs font-bold text-white tabular-nums">{badge[n.id]}</span>}</span></a>)}
   return <CreditContext.Provider value={store.wallet&&{balance:store.wallet.balance,open:setCharging}}><ReportContext.Provider value={store.support&&!admin?openReport:undefined}><div className="flex min-h-screen flex-col">
     {reporting&&store.support&&<ReportDialog target={reporting} close={()=>setReporting(undefined)} submit={store.support.sendReport}/>}
-    {draft&&member&&<CallDialog draft={draft} latest={reports.find(r=>!isSample(r))} close={()=>{const left=draft.coach!==undefined&&myCalls.some(c=>c.coach===draft.coach&&openCall(c));setDraft(undefined);if(left)go('trainers')}} submit={submitCall}/>}
+    {draft&&member&&<CallDialog draft={draft} latest={reports[0]} close={()=>{const left=draft.coach!==undefined&&myCalls.some(c=>c.coach===draft.coach&&openCall(c));setDraft(undefined);if(left)go('trainers')}} submit={submitCall}/>}
     {readyCall&&!readyCall.hushed&&<ReadyAlarm request={readyCall} busy={calling.pending} start={()=>startCall(readyCall)} later={()=>store.snoozeCall(readyCall)}/>}
     {alarm&&<RequestAlarm key={alarm.key} request={alarm} busy={answeringRequest.pending} sound={sound} accept={()=>answer(alarm,true)} decline={()=>answer(alarm,false)} later={store.dismissAlarm}/>}
     <header className="sticky top-0 z-30 border-b border-line bg-white"><div className="mx-auto flex h-[64px] max-w-[1264px] items-center justify-between gap-3 px-4 sm:h-[68px] sm:px-8">
@@ -1173,20 +1105,20 @@ export default function App() {
       <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
         {!admin&&<button ref={bell} type="button" aria-label="알림" aria-expanded={notices} onClick={()=>setNotices(!notices)} className="relative grid h-11 w-11 place-items-center rounded-xl text-muted hover:bg-page"><Icon name="alarm" size={21}/>{(readyCall||fresh.length>0)&&<span className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-white bg-brand"/>}</button>}
         {notices&&<div onKeyDown={e=>{if(e.key==='Escape'){setNotices(false);bell.current?.focus()}}} className={`${section} absolute top-12 right-0 w-[min(290px,calc(100vw-32px))] p-4 shadow-lg`}><div className="flex items-center justify-between"><strong>알림</strong><button onClick={()=>{setNotices(false);bell.current?.focus()}} aria-label="알림 닫기" className="grid h-11 w-11 place-items-center rounded-xl hover:bg-page"><Icon name="close" size={17}/></button></div>{trainer!==undefined?(fresh.length?<div className="space-y-1.5">{fresh.slice(0,4).map(q=><button key={q.key} onClick={()=>{setNotices(false);go('studio')}} className="block min-h-11 w-full rounded-xl bg-page px-3 py-2 text-left text-sm font-semibold hover:bg-[#e9edf5]">{q.member} 회원의 {kindLabel[q.kind]} 요청<span className="block font-normal text-muted">{ago(q.requestedAt)}</span></button>)}</div>:<p className="text-sm text-muted">새 요청이 없어요.</p>):readyCall?<button onClick={()=>{setNotices(false);startCall(readyCall)}} className="min-h-11 w-full rounded-xl bg-page px-3 py-2 text-left text-sm font-semibold hover:bg-[#e9edf5]">{coaches[readyCall.coach]?.name} 코치가 지금 통화할 수 있어요<span className="block font-normal text-muted">눌러서 통화 시작하기</span></button>:<p className="text-sm text-muted">새 알림이 없어요.</p>}</div>}
-        {!member?<>{store.earnings&&!approval&&<a href="#earnings" aria-label={`모은 크레딧 ${store.earnings.total}`} className="hidden min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-[15px] font-bold tabular-nums hover:bg-page sm:flex"><Icon name="coin" size={20} className="text-[#b97700]"/>{store.earnings.total.toLocaleString('ko-KR')}</a>}{trainer!==undefined&&<a href="#settings" aria-label="내 프로필 설정" className="hidden rounded-full sm:block"><Avatar id={trainer} size="h-9 w-9"/></a>}<button onClick={signOut} className="min-h-11 rounded-xl px-2.5 text-sm font-bold whitespace-nowrap text-muted hover:bg-page">로그아웃</button></>:<>{isDemo&&<CreditButton balance={store.wallet?.balance} open={()=>{setNotices(false);if(store.wallet)setCharging(0);else askLogin('크레딧을 충전하려면 먼저 로그인해 주세요.')}}/>}<button onClick={()=>go(user?.role==='트레이너'?'studio':user?'profile':'auth')} aria-label={user?'내 계정':isDemo?'로그인 또는 회원가입':'로그인'} className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-1.5 text-muted hover:bg-page"><span className="grid h-8 w-8 place-items-center rounded-full bg-[#edf2ff] text-brand-dark"><Icon name="user" size={17}/></span></button>{user&&<button onClick={signOut} className="hidden min-h-11 rounded-xl px-2.5 text-sm font-bold whitespace-nowrap text-muted hover:bg-page lg:block">로그아웃</button>}</>}
+        {!member?<>{store.earnings&&!approval&&<a href="#earnings" aria-label={`모은 크레딧 ${store.earnings.total}`} className="hidden min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-[15px] font-bold tabular-nums hover:bg-page sm:flex"><Icon name="coin" size={20} className="text-[#b97700]"/>{store.earnings.total.toLocaleString('ko-KR')}</a>}{trainer!==undefined&&<a href="#settings" aria-label="내 프로필 설정" className="hidden rounded-full sm:block"><Avatar id={trainer} size="h-9 w-9"/></a>}<button onClick={signOut} className="min-h-11 rounded-xl px-2.5 text-sm font-bold whitespace-nowrap text-muted hover:bg-page">로그아웃</button></>:<>{store.wallet&&<CreditButton balance={store.wallet.balance} open={()=>{setNotices(false);setCharging(0)}}/>}<button onClick={()=>go(user?.role==='트레이너'?'studio':user?'profile':'auth')} aria-label={user?'내 계정':'로그인'} className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-1.5 text-muted hover:bg-page"><span className="grid h-8 w-8 place-items-center rounded-full bg-[#edf2ff] text-brand-dark"><Icon name="user" size={17}/></span></button>{user&&<button onClick={signOut} className="hidden min-h-11 rounded-xl px-2.5 text-sm font-bold whitespace-nowrap text-muted hover:bg-page lg:block">로그아웃</button>}</>}
       </div>
     </div></header>
     <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[1264px] flex-1 px-4 pt-5 pb-10 outline-none sm:px-8 sm:pt-7">
       {loadError&&<div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#ffecef] py-2 pr-2 pl-4 text-[15px] font-semibold text-[#b92531]">{loadError}<Button kind="ghost" onClick={()=>setLoadError('')}>닫기</Button></div>}
       {[store.reportsError,store.callsError,page==='home'?store.trainersError:''].filter(Boolean).map(text=><p key={text} role="alert" className="mb-4 text-[15px] font-semibold text-[#b92531]">{text}</p>)}
-      {!isDemo&&store.restoring&&page!=='home'?<Waiting text="로그인 확인 중이에요."/>
+      {store.restoring&&page!=='home'?<Waiting text="로그인 확인 중이에요."/>
       :locked?<div className={`${section} grid justify-items-center gap-4 p-12 text-center`}><p className="text-[15px] text-muted">로그인하면 볼 수 있어요.</p><Button onClick={()=>{returnTo.current=route;go('auth')}}>로그인</Button></div>
       :preparing?<Waiting text="프로필을 불러오는 중이에요." error={store.profileError} retry={store.reloadProfile}/>
       :<>
-      {page==='home'&&<Home go={go} reports={reports} open={open} coach={selectCoach} loggedOut={!isDemo&&!user}/>}
-      {page==='analysis'&&<Wizard finish={finish} preview={show} verify={store.verify}/>}
-      {page==='result'&&<Result key={report.id} report={report} threads={store.myThreads} send={id=>openChat(id,shareable(report))} call={id=>requestCall(id,shareable(report))}/>}
-      {(page==='trainers'||(page==='trainer'&&!coachOpen))&&(!coachList().length&&(store.trainersLoading||store.trainersError)?<Waiting text="트레이너를 불러오는 중이에요." error={store.trainersError} retry={store.reloadTrainers}/>:<Trainers select={selectCoach} match={sport=>{if(!needLogin())setDraft({sport})}}>{memberCalls}</Trainers>)}
+      {page==='home'&&<Home go={go} reports={reports} open={open} coach={selectCoach} loggedOut={!user}/>}
+      {page==='analysis'&&<Wizard finish={finish} verify={store.verify}/>}
+      {page==='result'&&(report?<Result key={report.id} report={report} threads={store.myThreads} send={id=>openChat(id,shareable(report))} call={id=>requestCall(id,shareable(report))}/>:<div className={`${section} grid justify-items-center gap-4 p-12 text-center`}><p className="text-[15px] text-muted">볼 측정 결과를 마이페이지에서 골라 주세요.</p><Button onClick={()=>go('profile')}>마이페이지로 가기</Button></div>)}
+      {(page==='trainers'||(page==='trainer'&&!coachOpen))&&(!coachList().length&&(store.trainersLoading||store.trainersError)?<Waiting text="트레이너를 불러오는 중이에요." error={store.trainersError} retry={store.reloadTrainers}/>:<Trainers select={selectCoach} match={sport=>setDraft({sport})}>{memberCalls}</Trainers>)}
       {page==='trainer'&&coachOpen&&<Trainer id={coach} go={go} request={()=>requestCall(coach)} waiting={myCalls.some(c=>c.coach===coach&&openCall(c))} talking={store.myThreads.some(t=>t.coach===coach&&!ended(t)&&t.status!=='DRAFT')} chat={()=>openChat(coach)}/>}
       {page==='matching'&&matching&&<Matching match={matching} threads={store.myThreads} go={go} chat={id=>openChat(id,matching.result)}/>}
       {page==='call'&&call&&<Call key={call.id} call={call} finish={()=>void store.endCall().catch(showError)} fail={store.failCall}/>}
@@ -1194,7 +1126,6 @@ export default function App() {
       {page==='chat'&&<Chat threads={store.myThreads} error={store.chatError} active={active} select={setActive} actions={chatActions} start={id=>openChat(id)} discard={t=>{store.discardDraft(t);setActive(null)}} open={show} openById={open}/>}
       {page==='profile'&&<Profile saveReview={store.reviewCall} reports={reports} history={store.history} open={open} go={go} user={user} signOut={signOut}>{store.wallet&&<CreditHistory wallet={store.wallet}/>}{memberCalls}</Profile>}
       {page==='auth'&&<Auth signIn={signIn} user={user} notice={store.notice||loginReason} signOut={signOut}/>}
-      {!admin&&(page==='admin'||adminNav.some(n=>n.id===page))&&<AdminLogin signIn={signIn}/>}
       {admin&&page==='admin-reports'&&<AdminReports admin={admin}/>}
       {admin&&page==='admin-accounts'&&<AdminAccounts admin={admin}/>}
       {admin&&page==='admin-trainers'&&<AdminTrainers admin={admin}/>}
@@ -1203,11 +1134,11 @@ export default function App() {
       {trainer!==undefined&&!approval&&page==='studio'&&<Mailbox busy={busy} pending={answeringRequest.pending} error={store.chatError} load={store.loadThread} reloadVideo={store.reloadVideo} coach={trainer} requests={requests} online={online} accept={q=>answer(q,true)} decline={q=>answer(q,false)} openChat={id=>{setWorking(id);go('replies')}}/>}
       {trainer!==undefined&&page==='replies'&&<TrainerChats threads={store.trainerThreads.filter(t=>answering(t)||t.status==='CLOSED')} error={store.chatError} active={working} select={setWorking} actions={trainerActions} go={go}/>}
       {trainer!==undefined&&page==='calls'&&<TrainerCalls pending={answeringRequest.pending} error={switching.error} busy={busy} online={online} toggle={()=>setOnline(!online)} requests={requests} accept={q=>answer(q,true)} decline={q=>answer(q,false)} history={store.trainerHistory}/>}
-      {page==='earnings'&&store.earnings&&<EarningsPage earnings={store.earnings}/>}
+      {trainer!==undefined&&page==='earnings'&&(store.earnings?<EarningsPage earnings={store.earnings}/>:<Waiting text="크레딧을 불러오는 중이에요."/>)}
       {trainer!==undefined&&page==='settings'&&<TrainerSettings key={trainer} coach={trainer} save={store.saveProfile} online={online} toggle={()=>setOnline(!online)} sound={sound} setSound={setSound}/>}
       </>}
     </main>
-    <Footer services={menu.filter(m=>m.id!=='home')} support={!admin} note={isDemo?'체험용 서비스 · 변경 내용은 현재 세션에서만 유지돼요.':undefined}/>
+    <Footer services={menu.filter(m=>m.id!=='home')} support={!admin}/>
     <nav aria-label="모바일 주 메뉴" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">{links(true)}</nav>
     {charging!==undefined&&store.wallet&&<CreditDialog wallet={store.wallet} need={charging} close={()=>setCharging(undefined)}/>}
   </div></ReportContext.Provider></CreditContext.Provider>

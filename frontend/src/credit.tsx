@@ -12,7 +12,7 @@ export type Wallet = { balance: number; entries: CreditEntry[]; charge(credits: 
 /** 트레이너가 모은 크레딧. pending은 수락했지만 아직 답하지 않은 채팅의 크레딧이에요. */
 export type Earnings = { total: number; pending: number; entries: CreditEntry[] }
 
-/** 요청하는 화면에서 남은 크레딧을 보고 충전 창을 열 때 써요. 로그인하지 않았거나 서버 모드이면 없어요. */
+/** 요청하는 화면에서 남은 크레딧을 보고 충전 창을 열 때 써요. 로그인한 회원이 아니거나 아직 불러오지 못했으면 없어요. */
 export const CreditContext = createContext<{ balance: number; open: (need: number) => void } | undefined>(undefined)
 /** cost만큼 쓸 수 없으면 모자란 만큼을 알려줘요. */
 export function useShortage(cost: number) {

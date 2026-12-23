@@ -206,7 +206,7 @@ export function toRequest(exercise: Exercise, reps: Rep[], pain?: Pain): Analysi
 }
 
 /* ---------- 판정 (서버와 같은 규칙) ----------
- * 서버가 없는 체험 화면에서만 쓴다. 서버가 연결되면 응답을 그대로 보여준다. */
+ * 화면은 서버의 응답을 그대로 보여준다. evaluate는 서버와 규칙이 같은지 테스트로 확인할 때만 쓴다. */
 export function round(value: number, digits: number) {
   const scale = 10 ** digits
   return Math.sign(value) * Math.floor(Math.abs(value) * scale + .5 + 1e-9) / scale || 0

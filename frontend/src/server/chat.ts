@@ -1,12 +1,12 @@
 // 영상 업로드, 대화, 메시지(F4). docs/api/03-feedback-chat.md
 // 초안(DRAFT)만 화면에 있고, 나머지는 서버 응답과 WebSocket 이벤트가 준 상태를 그대로 보여줘요.
 import { useEffect, useRef, useState } from 'react'
-import { allPages, ApiError, apiUrl, errorOf, expireSession, getToken, json, request, saveReview, toReview } from './api'
+import { allPages, ApiError, apiUrl, errorOf, getSession, json, renewSession, request, saveReview, toReview } from './api'
 import type { MessageDto, Role, SentMessageDto, ThreadDto, UploadedVideoDto, VideoDto } from './api'
 import { useAccountState } from './account'
 import { realtime } from './realtime'
 import { rememberTrainer } from './trainers'
-import { coaches, ended } from '../model'
+import { coaches, creditCost, ended } from '../model'
 import type { Clip, Message, Report, Thread, TrainerRequest } from '../model'
 import { errorText } from '../use-action'
 import type { ChatStore, MessageDraft, SendOptions } from '../store'
@@ -23,7 +23,7 @@ type State = { threads: Record<number, ThreadDto>; logs: Record<number, Log>; dr
 const initial: State = { threads: {}, logs: {}, drafts: [], listError: '', actionError: '' }
 const emptyLog: Log = { items: [], loaded: false, loading: false, error: '' }
 
-const isEnded = (t: ThreadDto) => t.status === 'CLOSED' || t.status === 'DECLINED' || t.status === 'CANCELED'
+const isEnded = (t: ThreadDto) => t.status === 'CLOSED' || t.status === 'DECLINED' || t.status === 'CANCELED' || t.status === 'EXPIRED'
 /** 늦게 온 응답이 더 새 상태를 덮어쓰지 않게 해요. 상태는 뒤로 가지 않아요. */
 function newer(previous: ThreadDto | undefined, next: ThreadDto) {
   if (!previous) return next
@@ -55,7 +55,7 @@ function toThread(dto: ThreadDto, log: Log | undefined): Thread {
   return {
     id: dto.id, coach: dto.trainer.id, member: dto.member.name, lastMessageAt: dto.lastMessageAt, status: dto.status,
     closeRequestedAt: dto.closeRequestedAt ?? undefined, closeReason: dto.closeReason ?? undefined,
-    answerLimit: dto.answerLimit, answersUsed: dto.answersUsed, review: toReview(dto.review),
+    answerLimit: dto.answerLimit, answersUsed: dto.answersUsed, review: toReview(dto.review), cost: dto.payment?.credits,
     preview: dto.lastMessage ? { senderRole: dto.lastMessage.senderRole, text: dto.lastMessage.text ?? '' } : undefined,
     messages: log ? toMessages(log.items) : [], messagesLoading: log?.loading, messagesError: log?.error || undefined,
   }
@@ -65,15 +65,16 @@ function draftOf(coach: number): Thread {
 }
 
 /** 진행률과 취소가 필요해서 영상만 XMLHttpRequest로 올려요. */
-function uploadVideo(clip: Clip & { file: File }, { signal, onProgress }: SendOptions) {
+function uploadVideo(clip: Clip & { file: File }, options: SendOptions, retried = false): Promise<number> {
+  const { signal, onProgress } = options
   return new Promise<number>((resolve, reject) => {
     const aborted = () => new DOMException('업로드를 취소했어요.', 'AbortError')
     if (signal?.aborted) return reject(aborted())
-    const token = getToken(), xhr = new XMLHttpRequest(), form = new FormData()
+    const session = getSession(), xhr = new XMLHttpRequest(), form = new FormData()
     form.append('file', clip.file)
     form.append('durationMs', String(Math.min(30000, Math.max(1, Math.round((clip.duration ?? 0) * 1000)))))
     xhr.open('POST', apiUrl('/videos'))
-    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    if (session) xhr.setRequestHeader('Authorization', `Bearer ${session.accessToken}`)
     xhr.responseType = 'json'
     xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress?.(event.loaded / event.total * 100) }
     const cancel = () => xhr.abort()
@@ -83,8 +84,9 @@ function uploadVideo(clip: Clip & { file: File }, { signal, onProgress }: SendOp
     xhr.onerror = () => reject(new ApiError('NETWORK', '영상을 올리지 못했어요. 인터넷을 확인하고 다시 시도해 주세요.'))
     xhr.onload = () => {
       if (xhr.status === 201) return resolve((xhr.response as UploadedVideoDto).id)
-      if (xhr.status === 401) expireSession(token)
-      reject(errorOf(xhr.status === 413 ? 'FILE_TOO_LARGE' : String(xhr.response?.code), xhr.status))
+      const failed = errorOf(xhr.status === 413 ? 'FILE_TOO_LARGE' : String(xhr.response?.code), xhr.status)
+      if (xhr.status !== 401 || !session || retried) return reject(failed)
+      renewSession(session).then(renewed => renewed ? resolve(uploadVideo(clip, options, true)) : reject(failed), reject)
     }
     xhr.send(form)
   })
@@ -150,9 +152,8 @@ export function useChat({ userId, role }: Account): ChatPart {
         void refresh().catch(() => {})
         for (const id of Object.keys(latest.current.logs)) void fetchMessages(Number(id))
       }),
-      realtime.onUnauthorized(() => expireSession()),
     ]
-    realtime.start(getToken)
+    realtime.start()
     return () => { off.forEach(stop => stop()); realtime.stop() }
   }, [userId])
 
@@ -198,10 +199,10 @@ export function useChat({ userId, role }: Account): ChatPart {
         uploaded.current.set(file, videoId)
       }
     }
-    const content = { text: text || undefined, videoId, analysisId: result && result.id > 0 ? result.id : undefined }
+    const content = { text: text || undefined, videoId, analysisId: result?.id }
     try {
       if (thread.status !== 'DRAFT') return await act(thread.id, () => deliver(`/feedback-threads/${thread.id}/messages`, content, options.signal))
-      const id = await deliver('/feedback-threads', { trainerId: thread.coach, ...content }, options.signal)
+      const id = await deliver('/feedback-threads', { trainerId: thread.coach, ...content, credits: creditCost(coaches[thread.coach].feedbackPrice) }, options.signal)
       setState(s => ({ ...s, drafts: s.drafts.filter(d => d.id !== thread.id) }))
       return id
     } catch (error) {
@@ -226,8 +227,7 @@ export function useChat({ userId, role }: Account): ChatPart {
     const open = Object.values(latest.current.threads).find(t => t.trainer.id === coach && !isEnded(t))
       ?? items.find(t => t.trainer.id === coach && !isEnded(t) && !latest.current.threads[t.id])
     const draft = latest.current.drafts.find(d => d.coach === coach)
-    // 예시 결과(id가 음수)는 서버로 보내지 않아요.
-    if (result && result.id > 0) {
+    if (result) {
       const text = '좌우 불균형 측정 결과를 확인해 주세요.'
       if (open) {
         const messages = await allPages<MessageDto>(`/feedback-threads/${open.id}/messages`)
