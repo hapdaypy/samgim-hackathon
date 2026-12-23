@@ -35,6 +35,15 @@ const messages: Record<string, string> = {
   PRICE_CHANGED: '트레이너가 가격을 바꿨어요. 새 가격을 확인하고 다시 요청해 주세요.',
   NOT_ENOUGH_CREDIT: '크레딧이 모자라요. 충전하고 다시 요청해 주세요.',
   CHARGE_DISABLED: '지금은 충전할 수 없어요.',
+  INVALID_CODE: '인증번호가 맞지 않거나 만료됐어요. 다시 확인하거나 새로 받아 주세요.',
+  INVALID_VERIFICATION: '이메일 인증이 만료됐어요. 이메일을 다시 확인해 주세요.',
+  EMAIL_ALREADY_USED: '이미 가입한 이메일이에요. 로그인해 주세요.',
+  KAKAO_LOGIN_FAILED: '카카오 로그인이 만료됐어요. 다시 시도해 주세요.',
+  INVALID_KAKAO_TICKET: '카카오 로그인이 만료됐어요. 처음부터 다시 해 주세요.',
+  KAKAO_ALREADY_LINKED: '이 카카오나 계정은 이미 다른 곳에 연결돼 있어요.',
+  KAKAO_UNAVAILABLE: '지금은 카카오를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.',
+  REPORT_ALREADY_EXISTS: '이미 신고했어요. 관리자가 확인하고 처리할게요.',
+  REPORT_NOT_ALLOWED: '연결된 통화만 신고할 수 있어요.',
 }
 export const errorOf = (code: string, status?: number, overrides?: Record<string, string>) =>
   new ApiError(code, overrides?.[code] ?? messages[code] ?? '서버에서 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', status)
@@ -48,16 +57,20 @@ function parseSession(text: string | null): Session | null {
     return found?.accessToken && found.refreshToken && found.userId ? found : null
   } catch { return null }
 }
-export const getSession = () => parseSession(localStorage.getItem(SESSION_KEY))
+/** 관리자 로그인은 이 탭에만 두고, 탭을 닫으면 사라져요. 있으면 브라우저에 저장한 로그인보다 먼저 써요. */
+const tabSession = () => parseSession(sessionStorage.getItem(SESSION_KEY))
+export const getSession = () => tabSession() ?? parseSession(localStorage.getItem(SESSION_KEY))
 export const getToken = (): string | null => getSession()?.accessToken ?? null
 export function setSession(login: LoginDto | null) {
-  if (login) localStorage.setItem(SESSION_KEY, JSON.stringify({ accessToken: login.accessToken, refreshToken: login.refreshToken, userId: login.user.id } satisfies Session))
-  else localStorage.removeItem(SESSION_KEY)
+  const storage = login ? (login.user.role === 'ADMIN' ? sessionStorage : localStorage) : tabSession() ? sessionStorage : localStorage
+  if (!login) { storage.removeItem(SESSION_KEY); return }
+  if (storage === localStorage) sessionStorage.removeItem(SESSION_KEY)
+  storage.setItem(SESSION_KEY, JSON.stringify({ accessToken: login.accessToken, refreshToken: login.refreshToken, userId: login.user.id } satisfies Session))
 }
 /** 다른 탭에서 로그인한 계정이 바뀌면 불러요. 해제 함수를 돌려줘요. */
 export function onAccountSwitched(listener: () => void) {
   const check = (event: StorageEvent) => {
-    if (event.key !== null && event.key !== SESSION_KEY) return
+    if (tabSession() || (event.key !== null && event.key !== SESSION_KEY)) return
     if (event.key === null || parseSession(event.oldValue)?.userId !== parseSession(event.newValue)?.userId) listener()
   }
   window.addEventListener('storage', check)
@@ -116,7 +129,7 @@ export function renewSession(sent: Session): Promise<Session | null> {
 
 type Init = RequestInit & { messages?: Record<string, string> }
 export async function request<T>(path: string, { messages: overrides, ...init }: Init = {}): Promise<T> {
-  const open = path === '/auth/login' || path === '/auth/logout'
+  const open = path.startsWith('/auth/') || path === '/admin/auth/login'
   const attempt = (session: Session | null) => {
     const headers = new Headers(init.headers)
     if (typeof init.body === 'string') headers.set('Content-Type', 'application/json')
@@ -154,7 +167,8 @@ export async function allPages<T>(path: string, query: Record<string, string> = 
 /* 응답 형식. 이름은 docs/api와 같다. */
 export type Page<T> = { items: T[]; nextCursor: string | null }
 export type Role = 'MEMBER' | 'TRAINER'
-export type UserDto = { id: number; email: string; name: string; role: Role }
+export type WarningDto = { reason: string; warnedAt: string }
+export type UserDto = { id: number; email: string; name: string; role: Role | 'ADMIN'; lastWarning: WarningDto | null }
 export type LoginDto = { accessToken: string; expiresAt: string; refreshToken: string; refreshExpiresAt: string; user: UserDto }
 export type TrainerDto = { id: number; name: string; photoUrl: string | null; bio: string | null; certification: string | null; specialties: Exercise[]; callStatus: CallStatusOfCoach; callPrice: number | null; callMinutes: number; feedbackPrice: number | null; feedbackAnswerLimit: number }
 export type MyTrainerDto = TrainerDto & { available: boolean; approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED'; rejectionReason: string | null; applicationCode: string }

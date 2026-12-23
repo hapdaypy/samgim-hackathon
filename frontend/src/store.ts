@@ -5,7 +5,27 @@ import type { AdminStore, SupportStore } from './admin-model'
 import type { Earnings, Wallet } from './credit'
 import type { AnalysisSummary } from './imbalance'
 
-export type SignInValues = { email: string; password: string; role: 'MEMBER' | 'TRAINER' }
+export type SignRole = 'MEMBER' | 'TRAINER'
+export type SignInValues = { email: string; password: string; role: SignRole }
+export type CodePurpose = 'SIGNUP' | 'PASSWORD_RESET'
+/** 확인한 이메일. token은 30분 동안 한 번만 쓸 수 있어요. account는 이미 가입한 이메일일 때만 있어요. */
+export type VerifiedEmail = { token: string; account?: { role: SignRole; hasPassword: boolean; kakaoLinked: boolean } }
+/** 카카오로 확인했지만 계정이 없을 때. link면 같은 이메일로 가입한 계정이 있어요. email이 없으면 인증번호로 확인해야 해요. */
+export type KakaoStep = { link: boolean; role: SignRole; ticket: string; email?: string; name: string }
+/** 카카오에서 돌아온 결과. back은 로그인한 뒤 돌아갈 화면이에요. */
+export type KakaoReturned = { role: SignRole; back?: string; code?: string; problem?: string }
+export type KakaoStore = {
+  /** 카카오 앱 키를 설정했는지. 아니면 버튼을 보여주지 않아요. */
+  enabled: boolean
+  returned?: KakaoReturned
+  /** 카카오 로그인 화면으로 떠나요. */
+  start(role: SignRole, back?: string): void
+  /** 로그인됐으면 member, 가입이나 연결이 필요하면 step이 있어요. */
+  finish(returned: KakaoReturned): Promise<{ member?: Member; step?: KakaoStep }>
+  signUp(values: { role: SignRole; ticket: string; token?: string; name: string }): Promise<Member>
+  /** 비밀번호나 인증한 이메일(token) 중 하나로 계정 주인임을 확인해요. */
+  link(values: { role: SignRole; ticket: string; password?: string; token?: string }): Promise<Member>
+}
 export type MessageDraft = { text: string; clip?: Clip; result?: Report }
 /** 영상을 올리는 동안 진행률(0~100)을 알리고, signal로 취소해요. */
 export type SendOptions = { onProgress?: (percent: number) => void; signal?: AbortSignal }
@@ -19,7 +39,18 @@ export type SessionStore = {
   restoring: boolean
   /** 로그인 화면에 보여줄 안내(로그인 만료, 복원 실패) */
   notice: string
+  /** 아직 닫지 않은 관리자의 경고 사유 */
+  warning?: string
+  dismissWarning(): void
   signIn(values: SignInValues): Promise<Member>
+  /** 관리자 로그인. 이 탭에서만 유지돼요. */
+  signInAdmin(values: { email: string; password: string }): Promise<Member>
+  sendCode(email: string, purpose: CodePurpose): Promise<void>
+  verifyCode(email: string, purpose: CodePurpose, code: string): Promise<VerifiedEmail>
+  signUp(values: { role: SignRole; token: string; name: string; password: string }): Promise<Member>
+  /** 비밀번호를 바꾸고 바로 로그인해요. 다른 기기는 로그아웃돼요. */
+  resetPassword(token: string, password: string): Promise<Member>
+  kakao: KakaoStore
   signOut(): Promise<void>
   /** 오래 걸리는 일을 시작하기 전에 로그인이 살아 있는지 확인해요. */
   verify(): Promise<void>
@@ -100,6 +131,6 @@ export type CallStore = {
   /** 요청함의 수락·거절. 통화가 시작되면 call이 채워져요. */
   answerRequest(request: TrainerRequest, accept: boolean): Promise<void>
 }
-/** wallet은 로그인한 회원의 크레딧, earnings는 트레이너가 모은 크레딧이고 불러오기 전에는 비어 있어요. admin(관리자 화면)과 support(신고 보내기)는 화면만 있고 아직 서버에 연결하지 않아서 비어 있어요. */
+/** wallet은 로그인한 회원의 크레딧, earnings는 트레이너가 모은 크레딧이고 불러오기 전에는 비어 있어요. admin은 관리자로, support(신고 보내기)는 회원이나 트레이너로 로그인했을 때만 있어요. */
 export type Store = SessionStore & AccountStore & ChatStore & CallStore & { admin?: AdminStore; support?: SupportStore; wallet?: Wallet; earnings?: Earnings }
 export type { Message }
