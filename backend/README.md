@@ -24,6 +24,16 @@ API 기본 경로는 `/api/v1`입니다. 테스트는 Docker로 별도 PostgreSQ
 ./gradlew test
 ```
 
+## 불균형 분석 설정
+
+| 설정 (`application.yml`) | 기본값 |
+| --- | --- |
+| `app.analysis.degree.slight` / `app.analysis.degree.notable` | 5° / 10° |
+| `app.analysis.percent.slight` / `app.analysis.percent.notable` | 10% / 20% |
+| `app.analysis.feedback-timeout` | `15s` |
+
+LLM 제공사가 미정이므로 현재 분석 피드백은 항상 `TEMPLATE`입니다.
+
 ## 데모 계정
 
 | 이메일 | 역할 | 비밀번호 |

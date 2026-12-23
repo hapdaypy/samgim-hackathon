@@ -77,6 +77,8 @@ class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                         .requestMatchers(HttpMethod.PUT, "/trainers/me/availability").hasRole(Role.TRAINER.name())
+                        .requestMatchers(HttpMethod.POST, "/analyses").hasRole(Role.MEMBER.name())
+                        .requestMatchers(HttpMethod.GET, "/analyses").hasRole(Role.MEMBER.name())
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resource -> resource.authenticationEntryPoint(unauthorized)
                         .accessDeniedHandler(forbidden)

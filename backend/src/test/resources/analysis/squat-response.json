@@ -1,0 +1,23 @@
+{
+  "id": 501,
+  "exercise": "SQUAT",
+  "repCount": 3,
+  "overallLevel": "SLIGHT",
+  "pain": { "part": "KNEE", "level": 4, "timing": "DURING" },
+  "measurements": [
+    { "metric": "SHOULDER_TILT", "phase": "BOTTOM", "value": 0.9, "unit": "DEGREE",
+      "level": "BALANCED", "direction": null, "affectedReps": 0, "timeMs": 8700 },
+    { "metric": "PELVIS_TILT", "phase": "BOTTOM", "value": 7.2, "unit": "DEGREE",
+      "level": "SLIGHT", "direction": "RIGHT", "affectedReps": 3, "timeMs": 1800 },
+    { "metric": "PELVIS_SHIFT", "phase": "BOTTOM", "value": 13.5, "unit": "PERCENT",
+      "level": "SLIGHT", "direction": "RIGHT", "affectedReps": 2, "timeMs": 1800 },
+    { "metric": "KNEE_INWARD_DIFF", "phase": "BOTTOM", "value": 1.2, "unit": "DEGREE",
+      "level": "BALANCED", "direction": null, "affectedReps": 0, "timeMs": 8700 }
+  ],
+  "feedback": {
+    "source": "LLM",
+    "summary": "가장 낮은 자세에서 골반이 오른쪽으로 기울고 오른쪽으로 쏠리는 모습이 보였어요.",
+    "tips": ["내려갈 때 양발에 체중이 고르게 실리는지 느껴 보세요.", "무게를 낮추고 천천히 내려가며 골반 높이를 확인해 보세요."]
+  },
+  "createdAt": "2026-12-23T05:00:00Z"
+}

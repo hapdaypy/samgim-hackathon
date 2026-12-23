@@ -29,3 +29,11 @@ spring:
 app:
   jwt-secret: ${JWT_SECRET}
   cors-allowed-origin: ${CORS_ALLOWED_ORIGIN}
+  analysis:
+    degree:
+      slight: 5
+      notable: 10
+    percent:
+      slight: 10
+      notable: 20
+    feedback-timeout: 15s
