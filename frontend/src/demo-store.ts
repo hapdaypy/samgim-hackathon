@@ -71,7 +71,9 @@ export function useDemoStore(): Store {
   const trainer=user?.role==='트레이너'?user.coach??0:undefined
   const readying=calls.find(c=>c.coach===trainer&&c.status==='TRAINER_READY')
   const online=trainer!==undefined&&(readying?.before??coaches[trainer].callStatus)!=='OFFLINE'
-  const requests=trainer===undefined?[]:trainerRequests(trainer,threads,calls), fresh=requests.filter(q=>q.status==='NEW'), mine=threads.filter(t=>!t.member), myCalls=calls.filter(c=>!c.member)
+  // 회원이 만든 기록은 그 계정으로 로그인했을 때만 보여요. payer가 없는 것은 모두에게 보이는 예시예요.
+  const visible=(x:{payer?:string})=>x.payer===undefined||x.payer===me
+  const requests=trainer===undefined?[]:trainerRequests(trainer,threads,calls), fresh=requests.filter(q=>q.status==='NEW'), mine=threads.filter(t=>!t.member&&visible(t)), myCalls=calls.filter(c=>!c.member&&visible(c))
   const alarm=peer?undefined:fresh.find(q=>q.key===ringing)
   // 다른 회원의 답이나 자동 매칭을 기다리는 동안에는 '지금 가능'을 또 누를 수 없어요(TRAINER_BUSY).
   const busy=!!readying||!!peer||calls.some(c=>c.coach===trainer&&c.mode==='AUTO'&&c.status==='WAITING')
@@ -135,6 +137,11 @@ export function useDemoStore(): Store {
   /* 회원의 바로 매칭: 한 코치에게 30초씩 물어보고, 거절하거나 답이 없으면 다음 코치로 넘어가요. 다음 코치가 없거나 3분이 지나면 끝나요. */
   const match=live?.stage==='matching'?live:undefined
   const {index,accepted,late}=progress, asked_=match?.queue[index], over=!!match&&(late||asked_===undefined)
+  function endMine(){
+    if(live?.stage!=='call')return
+    const entry={id:Date.now(),coach:live.coach,duration:Math.floor((Date.now()-live.since)/1000),endedAt:new Date().toISOString(),payer:me}
+    setLastCall(entry);setHistory(prev=>[entry,...prev]);setLive(undefined)
+  }
   function connect(id:number,result?:Analysis){setLive({stage:'call',coach:id,result,since:Date.now()})}
   // 바로 매칭은 가장 비싼 코치 가격만큼 잡아 두고, 연결된 코치의 가격만 써요.
   function connectMatch(id:number,result?:Analysis){const payer=match?.payer;if(payer){const at=new Date().toISOString();setSpent(prev=>[...prev,{id:Date.now(),coach:id,payer,cost:creditCost(coaches[id].callPrice),paidAt:at,earnedAt:at}])};connect(id,result)}
@@ -158,7 +165,7 @@ export function useDemoStore(): Store {
     ...spent.filter(x=>x.coach===trainer).map((x):CreditEntry=>({id:`match${x.id}`,at:x.earnedAt,kind:'CALL',credits:x.cost??0,member:memberName(x),state:'DONE'})),
   ])
   function pay(cost:number){
-    if(!cost)return {}
+    if(!cost)return {payer:me}
     if(user?.role!=='일반 회원'||!me)throw new ApiError('UNAUTHORIZED','요청하려면 먼저 로그인해 주세요.')
     if(balance<cost)throw new ApiError('NOT_ENOUGH_CREDIT',`${creditText(cost-balance)}이 모자라요. 충전한 뒤 다시 요청해 주세요.`)
     return {cost,payer:me,paidAt:new Date().toISOString()}
@@ -186,7 +193,7 @@ export function useDemoStore(): Store {
     wallet: user?.role==='일반 회원'&&me?{balance,entries,charge:async n=>setCharges(prev=>[...prev,{id:Date.now(),payer:me,credits:n,at:new Date().toISOString()}])}:undefined,
     earnings: trainer===undefined?undefined:{total:total(earned.filter(e=>e.state==='DONE')),pending:total(earned.filter(e=>e.state==='HELD')),entries:earned},
     signIn: async ({name,role,coach,email})=>{if(role!=='관리자')checkLock({role,email,coach});const member={role,...enter({name,role,coach,email})};setUser(member);setRinging(undefined);return member},
-    signOut: async ()=>{endPeer();leave();setUser(undefined);setRinging(undefined)},
+    signOut: async ()=>{endPeer();endMine();setLive(undefined);setLastCall(undefined);leave();setUser(undefined);setRinging(undefined)},
     verify: async ()=>{},
 
     reports, addReport: summary=>setReports(prev=>[summary,...prev.filter(x=>x.id!==summary.id)]), reportsError:'',
@@ -199,7 +206,7 @@ export function useDemoStore(): Store {
     openChat: async (id,result)=>{
       const existing=mine.find(t=>t.coach===id&&!ended(t))
       if(!existing)refuseLocked(id)
-      const thread:Thread=existing??{id:Date.now(),coach:id,lastMessageAt:new Date().toISOString(),status:'DRAFT',answerLimit:coaches[id].feedbackAnswerLimit,messages:[]}
+      const thread:Thread=existing??{payer:me,id:Date.now(),coach:id,lastMessageAt:new Date().toISOString(),status:'DRAFT',answerLimit:coaches[id].feedbackAnswerLimit,messages:[]}
       const next=result&&!thread.messages.some(m=>m.result?.id===result.id)?memberSays({...thread,...(thread.status==='DRAFT'?pay(priceOf(coaches[id].feedbackPrice)):{})},{text:'좌우 불균형 측정 결과를 확인해 주세요.',result}):thread
       // 쓰다 만 요청은 하나만 남겨요.
       setThreads(prev=>[next,...prev.filter(t=>t.id!==next.id&&t.status!=='DRAFT')])
@@ -221,7 +228,7 @@ export function useDemoStore(): Store {
     myCalls, requests, busy, ringing:alarm?.key, dismissAlarm:()=>setRinging(undefined),
     matching: match&&{sport:match.request.sport,result:match.request.result,coach:asked_,tried:match.queue.slice(0,index+1),accepted,over,until:progress.until,untilLabel:'답을 기다리는 시간'},
     call: trainer!==undefined?(peer&&{id:peer.since,coach:trainer,member:peer.member,result:peer.result}):(live?.stage==='call'?{id:live.since,coach:live.coach,result:live.result}:undefined),
-    lastCall, history:history.filter(h=>!h.member), trainerHistory:history.filter(h=>h.coach===trainer), callsError:'',
+    lastCall, history:history.filter(h=>!h.member&&visible(h)), trainerHistory:history.filter(h=>h.coach===trainer), callsError:'',
     submitCall: async ({coach,sport,text,result})=>{
       if(coach===undefined){
         const queue=coachList().filter(c=>c.callStatus==='AVAILABLE'&&!priceMissing(c.callPrice)&&(!sport||c.specialties.includes(sport))).map(c=>c.id)
@@ -238,10 +245,7 @@ export function useDemoStore(): Store {
     snoozeCall: c=>patchCall(c.id,{hushed:true}),
     leaveMatching: async ()=>setLive(prev=>prev?.stage==='matching'?undefined:prev),
     endCall: async ()=>{
-      if(trainer!==undefined)return endPeer()
-      if(live?.stage!=='call')return
-      const entry={id:Date.now(),coach:live.coach,duration:Math.floor((Date.now()-live.since)/1000),endedAt:new Date().toISOString()}
-      setLastCall(entry);setHistory(prev=>[entry,...prev]);setLive(undefined)
+      if(trainer!==undefined)endPeer();else endMine()
     },
     reviewCall: async ({id},review)=>{const save=(c:Coaching)=>c.id===id?{...c,review}:c;setHistory(prev=>prev.map(save));setLastCall(prev=>prev&&save(prev))},
     failCall: ()=>{},

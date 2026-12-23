@@ -95,7 +95,7 @@ export type Matching = {sport:Exercise|'';result?:Analysis;coach?:number;tried:n
  *  result가 없고 analysisId만 있으면 화면이 GET /analyses/{id}로 불러와요. */
 export type ActiveCall = {id:number;coach:number;member?:string;result?:Report;analysisId?:number;connectedAt?:string}
 /** 끝난 통화. failed는 연결하지 못한 이유예요(지난 통화 목록에는 없어요). */
-export type Coaching = {id:number; coach:number; member?:string; duration:number; endedAt:string; failed?:string; review?:Review|null}
+export type Coaching = {id:number; coach:number; member?:string; duration:number; endedAt:string; failed?:string; review?:Review|null; payer?:string}
 
 /* ---------- 트레이너 요청함 ----------
  * 자동 매칭, 지정 요청, 피드백 요청을 같은 모양으로 다뤄요. 이름은 docs/api/04-call-request.md의 요청함과 같아요.
