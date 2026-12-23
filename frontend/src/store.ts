@@ -1,6 +1,8 @@
 // 화면이 쓰는 상태와 동작. 체험 모드는 demo-store.ts, 서버 모드는 server/store.ts가 만들어요.
 // 화면은 다음 상태를 계산하지 않고 하려는 일을 불러요. 실패하면 ApiError를 던지고 화면이 message를 보여줘요.
 import type { ActiveCall, AutoMatch, CallRequest, Clip, Coach, Coaching, Matching, Member, Message, Report, Review, Thread, TrainerRequest } from './model'
+import type { AdminStore, SupportStore } from './admin-model'
+import type { Earnings, Wallet } from './credit'
 import type { AnalysisSummary } from './imbalance'
 
 /** 서버 모드는 email·password만, 체험 모드는 name·role·coach만 써요. */
@@ -99,5 +101,6 @@ export type CallStore = {
   /** 요청함의 수락·거절. 통화가 시작되면 call이 채워져요. */
   answerRequest(request: TrainerRequest, accept: boolean): Promise<void>
 }
-export type Store = SessionStore & AccountStore & ChatStore & CallStore
+/** admin은 관리자 화면, support는 신고를 보내는 동작, wallet은 로그인한 회원의 크레딧, earnings는 트레이너가 모은 크레딧이에요. 서버 API가 아직 없어서 체험 모드에만 있어요. */
+export type Store = SessionStore & AccountStore & ChatStore & CallStore & { admin?: AdminStore; support?: SupportStore; wallet?: Wallet; earnings?: Earnings }
 export type { Message }
