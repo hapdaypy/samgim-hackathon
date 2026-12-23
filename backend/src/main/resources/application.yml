@@ -104,6 +104,10 @@ app:
       start-tilt-notice: 5
       banned-words: [진단, 질환, 질병, 디스크, 측만, 염증, 치료, 근력 부족, 근력이 부족, 근육이 약, 근력이 약, 손상,
                      허리가 굽, 상체를 숙, 깊이가 충분, 무게를 늘, 무게를 올]
+    # 둘 다 키가 있으면 OpenAI를 쓴다.
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-6.3-astra}
     claude:
       api-key: ${ANTHROPIC_API_KEY:}
       model: ${FEEDBACK_MODEL:claude-opus-5-6}
