@@ -51,7 +51,7 @@ import static org.springframework.security.web.servlet.util.matcher.PathPatternR
 class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http, ObjectMapper mapper, @Value("${app.cors-allowed-origin}") String allowedOrigin)
+            HttpSecurity http, ObjectMapper mapper, @Value("${app.cors-allowed-origin}") List<String> allowedOrigins)
             throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
             response.setStatus(HttpStatus.UNAUTHORIZED.value());
@@ -85,7 +85,7 @@ class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                .addFilter(corsFilter(allowedOrigin, mapper, forbiddenError))
+                .addFilter(corsFilter(allowedOrigins, mapper, forbiddenError))
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorized)
                         .accessDeniedHandler(forbidden))
                 .authorizeHttpRequests(authorize -> authorize
@@ -112,12 +112,13 @@ class SecurityConfig {
                 .build();
     }
 
-    private static CorsFilter corsFilter(String allowedOrigin, ObjectMapper mapper, ErrorResponse forbidden) {
-        if (allowedOrigin.isBlank() || allowedOrigin.contains("*")) {
-            throw new IllegalArgumentException("CORS_ALLOWED_ORIGIN에 프론트 주소를 하나 지정해야 합니다.");
+    private static CorsFilter corsFilter(List<String> allowedOrigins, ObjectMapper mapper, ErrorResponse forbidden) {
+        if (allowedOrigins.isEmpty()
+                || allowedOrigins.stream().anyMatch(origin -> origin.isBlank() || origin.contains("*"))) {
+            throw new IllegalArgumentException("CORS_ALLOWED_ORIGIN에 프론트 주소를 지정해야 합니다.");
         }
         var configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(allowedOrigin));
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
         var source = new UrlBasedCorsConfigurationSource();

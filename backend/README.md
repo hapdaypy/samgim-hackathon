@@ -16,8 +16,8 @@ Java 21과 Docker가 필요합니다. 명령은 `backend/`에서 실행합니다
 | `KAKAO_REDIRECT_URIS` | 허용할 카카오 `redirectUri`. 쉼표로 구분 |
 | `TERMS_VERSION`, `PRIVACY_VERSION` | 현재 약관 버전. 생략하면 `1.0` |
 | `FORWARD_HEADERS_STRATEGY` | 믿을 수 있는 프록시 뒤에서만 `native`. 생략하면 접속한 주소로 횟수를 셈 |
-| `CORS_ALLOWED_ORIGIN` | 브라우저에서 허용할 프론트 주소 한 개 (예: `http://localhost:5173`) |
-| `PUBLIC_BASE_URL` | 파일 주소 앞에 붙일 서버 주소. 생략하면 `http://localhost:8080` |
+| `CORS_ALLOWED_ORIGIN` | 허용할 프론트 주소. 쉼표로 구분 (예: `http://localhost:5173`). Android 앱을 쓰려면 `https://localhost`를 더함 |
+| `PUBLIC_BASE_URL` | 파일 주소 앞에 붙일 서버 주소. 생략하면 `http://localhost:8080`. 빈 값이면 상대 주소라 Android 앱에서 사진과 영상이 열리지 않음 |
 | `MEDIA_DIR` | 업로드한 파일을 저장할 폴더. 기본값 없음 |
 | `MEDIA_URL_SECRET` | UTF-8 기준 32바이트 이상의 영상 주소 서명 비밀키. 기본값 없음 |
 | `TURN_URLS` | 쉼표로 구분한 `stun:`·`turn:`·`turns:` 주소. 비우면 `STUN_URL`만 돌려줌 |

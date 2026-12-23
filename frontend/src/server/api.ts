@@ -1,6 +1,7 @@
 // 서버 요청의 한 곳. 서버 주소는 VITE_API_BASE_URL로 바꿔요. 없으면 개발 중에는 내 컴퓨터의 서버, 배포한 화면은 같은 주소의 /api/v1을 써요.
 import type { CallStatusOfCoach } from '../model'
 import type { Exercise, Level } from '../imbalance'
+import { isApp, sessionVault } from '../native'
 
 export const baseUrl: string = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8080/api/v1' : '/api/v1')).replace(/\/+$/, '')
 
@@ -51,6 +52,8 @@ export const errorOf = (code: string, status?: number, overrides?: Record<string
 /** 이 브라우저의 로그인. 갱신하면 두 토큰이 함께 바뀌고, userId는 다른 탭에서 계정을 바꿨는지 볼 때 써요. */
 export type Session = { accessToken: string; refreshToken: string; userId: number }
 const SESSION_KEY = 'formmate.session'
+/** 앱은 Keystore로 암호화한 저장소에 둬요(docs/api/08-account.md). */
+const savedStorage = isApp ? sessionVault : localStorage
 function parseSession(text: string | null): Session | null {
   try {
     const found = JSON.parse(text ?? 'null')
@@ -59,12 +62,12 @@ function parseSession(text: string | null): Session | null {
 }
 /** 관리자 로그인은 이 탭에만 두고, 탭을 닫으면 사라져요. 있으면 브라우저에 저장한 로그인보다 먼저 써요. */
 const tabSession = () => parseSession(sessionStorage.getItem(SESSION_KEY))
-export const getSession = () => tabSession() ?? parseSession(localStorage.getItem(SESSION_KEY))
+export const getSession = () => tabSession() ?? parseSession(savedStorage.getItem(SESSION_KEY))
 export const getToken = (): string | null => getSession()?.accessToken ?? null
 export function setSession(login: LoginDto | null) {
-  const storage = login ? (login.user.role === 'ADMIN' ? sessionStorage : localStorage) : tabSession() ? sessionStorage : localStorage
+  const storage = login ? (login.user.role === 'ADMIN' ? sessionStorage : savedStorage) : tabSession() ? sessionStorage : savedStorage
   if (!login) { storage.removeItem(SESSION_KEY); return }
-  if (storage === localStorage) sessionStorage.removeItem(SESSION_KEY)
+  if (storage === savedStorage) sessionStorage.removeItem(SESSION_KEY)
   storage.setItem(SESSION_KEY, JSON.stringify({ accessToken: login.accessToken, refreshToken: login.refreshToken, userId: login.user.id } satisfies Session))
 }
 /** 다른 탭에서 로그인한 계정이 바뀌면 불러요. 해제 함수를 돌려줘요. */
