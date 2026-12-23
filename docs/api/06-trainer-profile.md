@@ -36,12 +36,12 @@
 |---|---|---|
 | `photoUrl` | O | 없으면 `null`. 프론트가 기본 그림을 보여준다 |
 | `certification` | O | 트레이너가 직접 쓴 자격. 없으면 `null`. 서비스가 확인한 문구가 아니다. 자격 확인과 승인은 [8번](08-account.md#트레이너-승인)을 따른다 |
-| `callPrice` | O | 영상통화 한 번 가격(원). 정하지 않았으면 `null` |
+| `callPrice` | O | 영상통화 한 번 가격(원 = 크레딧). `0`은 무료, 정하지 않았으면 `null` |
 | `callMinutes` | O | 가격의 기준 시간. 지금은 모두 15이고 바꿀 수 없다. 이 시간이 지나도 통화를 끊지 않는다 |
-| `feedbackPrice` | O | 피드백 채팅 요청 한 번 가격(원). 정하지 않았으면 `null` |
+| `feedbackPrice` | O | 피드백 채팅 요청 한 번 가격(원 = 크레딧). `0`은 무료, 정하지 않았으면 `null` |
 | `feedbackAnswerLimit` | O | 요청 한 번에 받을 수 있는 최대 답변 횟수 |
 
-**가격은 프로필에 보여주기만 한다.** 이번 범위에 결제가 없으므로 요청할 때 돈을 받지 않고, 화면에도 안내 가격이라고 표시한다.
+지금 서버는 가격을 보여주기만 한다. 요청할 때 크레딧을 쓰는 것과 `0`을 허용하는 것은 [11번](11-credit.md)을 구현할 때 바뀐다.
 
 ## GET /trainers
 
@@ -49,7 +49,7 @@
 
 | 쿼리 | 필수 | 설명 |
 |---|---|---|
-| `maxCallPrice` | X | `callPrice`가 이 값 이하. 1 이상 정수. 가격을 정하지 않은 트레이너는 빠진다 |
+| `maxCallPrice` | X | `callPrice`가 이 값 이하. 0 이상 정수이고 `0`이면 무료만 나온다. 무료(`0`)는 포함되고, 가격을 정하지 않은 트레이너(`null`)는 빠진다 |
 
 ## GET /trainers/me
 
@@ -78,7 +78,7 @@
 | `bio` | 필수, 앞뒤 공백을 빼고 1~500자 |
 | `certification` | 선택, 60자 이하. 빈 문자열은 `null`로 저장 |
 | `specialties` | 필수, 1개 이상, 중복 없음 |
-| `callPrice`, `feedbackPrice` | 선택, 1,000~1,000,000 정수. `null`이면 가격을 표시하지 않는다 |
+| `callPrice`, `feedbackPrice` | 선택, `0`(무료)이나 1,000~1,000,000 정수. `null`이면 미정이라 그 서비스를 요청받지 않는다 |
 | `feedbackAnswerLimit` | 필수, 1~20 정수 |
 
 응답 200: `GET /trainers/me`와 같다. 조건에 맞지 않으면 400 `INVALID_INPUT`이다.
@@ -110,8 +110,8 @@
 |---|---|---|
 | photo_key | varchar(255) NULL | `MEDIA_DIR` 안의 위치이자 공개 주소의 무작위 키 |
 | certification | varchar(60) NULL | |
-| call_price | int NULL | 표시용 |
-| feedback_price | int NULL | 표시용 |
+| call_price | int NULL | 원 = 크레딧. `0` 무료, `null` 미정 |
+| feedback_price | int NULL | 위와 같음 |
 | feedback_answer_limit | int NOT NULL, 기본 3 | |
 
 ## 구현 메모 (Spring Boot)

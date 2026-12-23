@@ -40,7 +40,7 @@ WAITING ─ 트레이너 A에게 배정 ─(거절 또는 30초)─ 트레이너
    └─(전체 3분이 지나거나 후보가 없음)─ TIMED_OUT
 ```
 
-- **후보:** `callStatus`가 `AVAILABLE`이고, 응답을 기다리는 다른 배정이 없고, 이 요청에서 아직 배정하지 않은 트레이너. 종목을 보냈으면 그 종목이 전문이어야 한다. ID가 작은 순서로 고른다.
+- **후보:** `callStatus`가 `AVAILABLE`이고, 응답을 기다리는 다른 배정이 없고, 이 요청에서 아직 배정하지 않은 트레이너. 종목을 보냈으면 그 종목이 전문이어야 한다. [11번](11-credit.md#바로-매칭의-크레딧)을 구현하면 `callPrice`가 정해져 있고 회원이 묶은 크레딧 이하여야 한다. ID가 작은 순서로 고른다.
 - 남은 시간이 30초보다 짧으면 배정도 전체 3분이 될 때 끝난다.
 - **다음 후보가 없으면 그 즉시 `TIMED_OUT`이다.** 처음부터 없으면 만들자마자, 도중에 거절이나 30초 초과 뒤 남은 후보가 없으면 그때 끝낸다. 3분 안에 새로 접속하는 트레이너를 기다리지 않는다(요구사항 3.3 매칭 규칙). 회원에게는 바로 피드백 채팅을 안내한다.
 
@@ -96,6 +96,7 @@ WAITING, TRAINER_READY ─(코치 거절)─ DECLINED / (회원 취소)─ CANCE
 | `exercise` | `AUTO`에서만 선택 |
 | `analysisId` | 선택. 자신의 분석만. 보내면 트레이너가 결과를 보는 데 동의한 것이다 |
 | `message` | 선택, 500자 이하 |
+| `credits`, `clientRequestId` | [11번](11-credit.md#요청-api에-더하는-것)을 구현하면 필수. 응답에는 `payment`가 더해진다 |
 
 응답 201
 ```json
@@ -216,7 +217,7 @@ WAITING, TRAINER_READY ─(코치 거절)─ DECLINED / (회원 취소)─ CANCE
 - `text`는 통화 요청의 `message` 또는 피드백의 첫 메시지다. 피드백의 `analysis`와 `video`는 처음 첨부된 것이다.
 - 요청함의 `video`에는 재생 주소가 없다. 피드백 요청을 수락하기 전에 영상을 보려면 `GET /feedback-threads/{id}/messages`([3번](03-feedback-chat.md))를 부른다. 담당 트레이너는 `REQUESTED`부터 대화 참여자다.
 - `requestedAt`: 배정된 시각, 지정 요청을 남긴 시각, 첫 메시지를 보낸 시각이다.
-- `expiresAt`: `AUTO_CALL`은 배정이 끝나는 시각, `DIRECT_CALL`은 7일 뒤(`READY`면 회원이 응해야 하는 시각), `FEEDBACK`은 `null`이다.
+- `expiresAt`: `AUTO_CALL`은 배정이 끝나는 시각, `DIRECT_CALL`은 7일 뒤(`READY`면 회원이 응해야 하는 시각)다. `FEEDBACK`은 지금 `null`이고, [3번의 7일 만료](03-feedback-chat.md#대화-상태-status)를 구현하면 `NEW`일 때 요청한 지 7일 뒤다.
 
 ## WebSocket
 
