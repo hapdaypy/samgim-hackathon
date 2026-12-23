@@ -1,0 +1,18 @@
+{
+  "exercise": "DEADLIFT",
+  "analyzerVersion": "1.0",
+  "measurements": [
+    { "metric": "SHOULDER_TILT", "phase": "LIFT_OFF",
+      "reps": [{ "timeMs": 1200, "value": -4.1 }, { "timeMs": 5400, "value": -3.6 }, { "timeMs": 9800, "value": -4.8 }] },
+    { "metric": "PELVIS_TILT", "phase": "LIFT_OFF",
+      "reps": [{ "timeMs": 1200, "value": -1.2 }, { "timeMs": 5400, "value": 0.6 }, { "timeMs": 9800, "value": -0.9 }] },
+    { "metric": "PELVIS_SHIFT", "phase": "LIFT_OFF",
+      "reps": [{ "timeMs": 1200, "value": -6.3 }, { "timeMs": 5400, "value": -5.5 }, { "timeMs": 9800, "value": -7.0 }] },
+    { "metric": "SHOULDER_TILT", "phase": "LOCKOUT",
+      "reps": [{ "timeMs": 2600, "value": -1.5 }, { "timeMs": 6900, "value": -0.8 }, { "timeMs": 11300, "value": -2.0 }] },
+    { "metric": "PELVIS_TILT", "phase": "LOCKOUT",
+      "reps": [{ "timeMs": 2600, "value": 0.4 }, { "timeMs": 6900, "value": -0.7 }, { "timeMs": 11300, "value": 0.2 }] },
+    { "metric": "PELVIS_SHIFT", "phase": "LOCKOUT",
+      "reps": [{ "timeMs": 2600, "value": -2.1 }, { "timeMs": 6900, "value": -1.4 }, { "timeMs": 11300, "value": -3.0 }] }
+  ]
+}

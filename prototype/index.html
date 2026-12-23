@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스쿼트 좌우 불균형 시험</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d8dd, #3b4048); --muted: light-dark(#5b6470, #a3abb6); }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.55 system-ui, "Noto Sans KR", sans-serif; max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; } h2 { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  fieldset, article { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  fieldset { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  input[type=number] { width: 4.5em; font: inherit; } button, input[type=file] { font: inherit; max-width: 100%; }
+  .scroll { overflow-x: auto; } table { border-collapse: collapse; margin: 12px 0; min-width: 560px; width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: right; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  .BALANCED { color: light-dark(#1b7a3d, #6fd394); } .SLIGHT { color: light-dark(#a05a00, #f0b254); } .NOTABLE { color: light-dark(#b3261e, #ff8a80); font-weight: 700; }
+  .problem { color: light-dark(#b3261e, #ff8a80); }
+  .shots { display: flex; gap: 8px; overflow-x: auto; } .shots figure { margin: 0; flex: none; } .shots canvas { height: 300px; border-radius: 6px; display: block; }
+  figcaption { font-size: .85rem; } pre { overflow: auto; max-height: 300px; }
+</style>
+</head>
+<body>
+<h1>스쿼트 좌우 불균형 시험</h1>
+<p class="muted">정면에서 전신이 나오게 찍고, 바로 선 자세로 1초쯤 있다가 3회 이상 앉았다 일어난 영상을 고르세요. 영상은 브라우저 안에서만 처리합니다.</p>
+
+<fieldset>
+  <label>영상 <input type="file" id="files" accept="video/*" multiple></label>
+  <label><input type="checkbox" id="mirrored"> 좌우가 뒤집힌 셀카 영상</label>
+  <label>각도 기준 <input type="number" id="d1" value="5" min="0" step="0.5">° / <input type="number" id="d2" value="10" min="0" step="0.5">°</label>
+  <label>위치 기준 <input type="number" id="p1" value="10" min="0">% / <input type="number" id="p2" value="20" min="0">%</label>
+</fieldset>
+<p id="status" role="status"></p>
+<div id="results"></div>
+
+<script type="module">
+import { analyzeSquat, judge, toRequest, METRICS } from './measure.js';
+
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+const FPS = 15, MAX_SIDE = 960;
+const LEVEL = { BALANCED: '균형', SLIGHT: '약간', NOTABLE: '뚜렷' }, SIDE = { LEFT: '왼쪽', RIGHT: '오른쪽' };
+const BONES = [[11, 12], [23, 24], [11, 23], [12, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const say = (t) => { $('status').textContent = t; };
+
+let vision;
+async function createLandmarker() {
+  const { PoseLandmarker, FilesetResolver } = await import(`${CDN}/vision_bundle.mjs`);
+  vision ??= await FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+  const make = (delegate) => PoseLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 2 });
+  if (new URLSearchParams(location.search).has('cpu')) return make('CPU');
+  try { return await make('GPU'); } catch (e) { console.warn('GPU를 쓸 수 없어 CPU로 실행합니다.', e); return make('CPU'); }
+}
+
+const once = (target, type) => new Promise((ok, fail) => {
+  const timer = setTimeout(() => fail(new Error('영상을 읽는 데 너무 오래 걸립니다.')), 15000);
+  const finish = (fn) => (e) => { clearTimeout(timer); target.removeEventListener(type, good); target.removeEventListener('error', bad); fn(e); };
+  const good = finish(ok), bad = finish(() => fail(new Error('브라우저가 이 영상을 재생하지 못합니다. 아이폰 영상이면 H.264 형식(호환성 우선)으로 찍어 보세요.')));
+  target.addEventListener(type, good); target.addEventListener('error', bad);
+});
+async function seek(video, t) { const done = once(video, 'seeked'); video.currentTime = t; await done; }
+
+async function openVideo(file) {
+  const video = document.createElement('video');
+  video.muted = true; video.playsInline = true; video.preload = 'auto';
+  const ready = once(video, 'loadeddata');
+  video.src = URL.createObjectURL(file);
+  await ready;
+  if (!Number.isFinite(video.duration)) { await seek(video, 1e7); if (!Number.isFinite(video.duration)) throw new Error('영상 길이를 알 수 없습니다.'); }
+  if (video.duration > 61) throw new Error('60초 이하 영상만 분석합니다.');
+  return video;
+}
+
+async function extract(video, canvas, landmarker, onProgress) {
+  const ctx = canvas.getContext('2d'), frames = [], total = Math.floor(video.duration * FPS);
+  for (let i = 0; i < total; i++) {
+    await seek(video, i / FPS + 0.001);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const timeMs = Math.round((i * 1000) / FPS), { landmarks } = landmarker.detectForVideo(canvas, timeMs);
+    // 두 명 이상이면 화면에서 가장 크게 보이는 사람을 쓴다.
+    const size = (p) => Math.abs((p[27].y + p[28].y) - (p[11].y + p[12].y));
+    frames.push({ timeMs, landmarks: [...landmarks].sort((a, b) => size(b) - size(a))[0] ?? null, people: landmarks.length });
+    if (i % 5 === 0) onProgress(i / total);
+  }
+  return frames;
+}
+
+function drawPose(canvas, lm, mirrored) {
+  const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height, p = (i) => [lm[i].x * w, lm[i].y * h];
+  ctx.lineWidth = Math.max(3, w / 150);
+  for (const [a, b] of BONES) { ctx.strokeStyle = a === 11 && b === 12 || a === 23 && b === 24 ? '#ffd400' : '#00d1ff'; ctx.beginPath(); ctx.moveTo(...p(a)); ctx.lineTo(...p(b)); ctx.stroke(); }
+  ctx.font = `bold ${Math.round(w / 18)}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
+  for (const [i, name] of [[11, mirrored ? '오른쪽' : '왼쪽'], [12, mirrored ? '왼쪽' : '오른쪽']]) { const [x, y] = p(i); ctx.strokeText(name, x, y - w / 30); ctx.fillText(name, x, y - w / 30); }
+}
+
+const analyzed = [];
+const thresholds = () => ({ DEGREE: [+$('d1').value, +$('d2').value], PERCENT: [+$('p1').value, +$('p2').value] });
+const describe = (j, unit) => `${LEVEL[j.level]}${j.direction ? ` ${SIDE[j.direction]}` : ''} (${j.value.toFixed(1)}${unit === 'DEGREE' ? '°' : '%'})`;
+
+function render() {
+  $('results').replaceChildren(...analyzed.map(({ name, result, shots, seconds }) => {
+    const box = el('article');
+    box.append(el('h2', name));
+    const facts = [`관절 인식 ${Math.round((result.visible ?? 0) * 100)}%`, `반복 ${result.reps.length}회`, `처리 ${seconds.toFixed(0)}초`];
+    if (result.facing) facts.push(result.facing === 'BACK' ? '뒷모습' : '정면');
+    if (result.cameraRoll != null) facts.push(`보정한 기울기 ${result.cameraRoll.toFixed(1)}°`);
+    box.append(el('p', facts.join(' · '), 'muted'));
+    result.problems.forEach((t) => box.append(el('p', `분석 불가: ${t}`, 'problem')));
+    result.warnings.forEach((t) => box.append(el('p', `주의: ${t}`)));
+    if (!result.reps.length) return box;
+
+    const table = el('table'), head = el('tr');
+    ['항목', '보정 전', '보정 후', '치우친 횟수', ...result.reps.map((_, i) => `${i + 1}회`)].forEach((t) => head.append(el('th', t)));
+    table.append(head);
+    for (const [key, { name: label, unit }] of Object.entries(METRICS)) {
+      const row = el('tr'), pick = (kind) => judge(result.reps.map((r) => r[kind][key]), unit, thresholds()), before = pick('raw'), after = pick('adjusted');
+      row.append(el('td', label), el('td', describe(before, unit), before.level), el('td', describe(after, unit), after.level), el('td', `${after.affectedReps}/${result.reps.length}`));
+      result.reps.forEach((r) => row.append(el('td', r.adjusted[key].toFixed(1))));
+      table.append(row);
+    }
+    const scroll = el('div', null, 'scroll'); scroll.append(table); box.append(scroll);
+    const strip = el('div', null, 'shots');
+    shots.forEach(({ canvas, timeMs }, i) => { const f = el('figure'); f.append(canvas, el('figcaption', `${i + 1}회 · ${(timeMs / 1000).toFixed(1)}초`)); strip.append(f); });
+    box.append(strip);
+    const more = el('details'); more.append(el('summary', '서버로 보낼 JSON'), el('pre', JSON.stringify(toRequest(result.reps), null, 2))); box.append(more);
+    return box;
+  }));
+}
+
+async function analyzeFile(file) {
+  let video, landmarker;
+  const started = performance.now(), mirrored = $('mirrored').checked;
+  try {
+    video = await openVideo(file);
+    landmarker = await createLandmarker();
+    const scale = Math.min(1, MAX_SIDE / Math.max(video.videoWidth, video.videoHeight)), canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+    const frames = await extract(video, canvas, landmarker, (p) => say(`${file.name} 분석 중 ${Math.round(p * 100)}%`));
+    const result = analyzeSquat(frames, { width: canvas.width, height: canvas.height, mirrored });
+    const shots = [];
+    for (const r of result.reps) {
+      await seek(video, r.timeMs / 1000 + 0.001);
+      const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+      drawPose(c, frames.find((f) => f.timeMs === r.timeMs).landmarks, mirrored);
+      shots.push({ canvas: c, timeMs: r.timeMs });
+    }
+    return { name: file.name, result, shots, seconds: (performance.now() - started) / 1000 };
+  } catch (e) {
+    console.error(e);
+    return { name: file.name, result: { problems: [e.message], warnings: [], reps: [] }, shots: [], seconds: (performance.now() - started) / 1000 };
+  } finally {
+    landmarker?.close();
+    if (video) URL.revokeObjectURL(video.src);
+  }
+}
+
+$('files').addEventListener('change', async (e) => {
+  const files = [...e.target.files];
+  $('files').disabled = true; say('MediaPipe를 불러오는 중입니다.');
+  for (const f of files) { analyzed.unshift(await analyzeFile(f)); render(); }
+  $('files').disabled = false; $('files').value = ''; say('분석이 끝났습니다.');
+});
+['d1', 'd2', 'p1', 'p2'].forEach((id) => $(id).addEventListener('input', render));
+</script>
+</body>
+</html>

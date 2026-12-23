@@ -1,0 +1,64 @@
+package com.samgim.trainer;
+
+import java.util.Set;
+
+import com.samgim.common.Exercise;
+import com.samgim.user.User;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "trainer_profiles")
+class TrainerProfile {
+    @Id
+    private Long userId;
+
+    @MapsId
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    @Column(length = 500)
+    private String bio;
+
+    @Column(name = "is_available", nullable = false)
+    private boolean available;
+
+    @ElementCollection
+    @CollectionTable(name = "trainer_specialties", joinColumns = @JoinColumn(name = "user_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "exercise", nullable = false, length = 20)
+    private Set<Exercise> specialties;
+
+    protected TrainerProfile() {}
+
+    Long getUserId() {
+        return userId;
+    }
+
+    String getName() {
+        return user.getName();
+    }
+
+    String getBio() {
+        return bio;
+    }
+
+    boolean isAvailable() {
+        return available;
+    }
+
+    void setAvailable(boolean available) {
+        this.available = available;
+    }
+}
