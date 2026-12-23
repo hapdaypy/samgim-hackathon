@@ -22,7 +22,7 @@ import type { ReportTarget } from './admin-model'
 import { MediaPanel, sideColor, timeLabel, usePlayback } from './player'
 import { useServerStore } from './server/store'
 import { isApp } from './native'
-import { AccountMenu, Withdraw } from './account'
+import { AccountButton, AccountMenu, Withdraw } from './account'
 import { LiveVideo, useLiveCall } from './server/call-screen'
 import { useAttached } from './use-attached'
 import { errorText, useAction } from './use-action'
@@ -787,7 +787,7 @@ function SportTrend({exercise,records,open}: {exercise:Exercise;records:Analysis
 function Profile({saveReview,reports,history,open,go,user,signOut,children}: {signOut:()=>void;saveReview:(entry:Coaching,review:Review)=>Promise<void>;children?:ReactNode;reports:AnalysisSummary[];history:Coaching[];open:(id:number)=>void;go:Go;user?:Member}) {
   const recent=[...reports].reverse()
   const pains=reports.filter(r=>r.pain)
-  return <><Title title={user?`${user.name}님의 기록`:'마이페이지'} desc="종목별로 좌우 균형이 어떻게 달라졌는지 확인해 보세요."><div className="flex flex-wrap gap-2"><a href={INQUIRY_FORM} target="_blank" rel="noreferrer" aria-label="문의하기, 새 창" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:bg-page">문의하기</a>{user?<Button kind="secondary" onClick={signOut}>로그아웃</Button>:<Button kind="secondary" onClick={()=>go('auth')}>로그인</Button>}</div></Title>
+  return <><Title title={user?`${user.name}님의 기록`:'마이페이지'} desc="종목별로 좌우 균형이 어떻게 달라졌는지 확인해 보세요."><div className="flex flex-wrap gap-2"><a href={INQUIRY_FORM} target="_blank" rel="noreferrer" aria-label="문의하기, 새 창" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:bg-page">문의하기</a>{user?<><AccountButton/><Button kind="secondary" onClick={signOut}>로그아웃</Button></>:<Button kind="secondary" onClick={()=>go('auth')}>로그인</Button>}</div></Title>
     {children}
     <section className="mb-9"><SectionTitle title="종목별 최근 판정"/><div className={`${section} grid divide-y divide-line overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>{exercises.map(e=><SportTrend key={e} exercise={e} records={recent.filter(r=>r.exercise===e).slice(-7)} open={open}/>)}</div></section>
     <BalanceCalendar reports={reports} open={open} go={go}/>
@@ -934,7 +934,7 @@ function TrainerSettings({coach,save,online,toggle,sound,setSound}: {coach:numbe
       setPhotoFile(undefined);setDraft(d=>({...d,bio,certification,photoUrl:coaches[coach].photoUrl}));setSaved(true)
     })
   }
-  return <><Title title="프로필 설정" desc="저장하면 회원이 보는 트레이너 목록과 프로필에 바로 반영돼요."/>
+  return <><Title title="프로필 설정" desc="저장하면 회원이 보는 트레이너 목록과 프로필에 바로 반영돼요."><AccountButton/></Title>
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]"><form className={`${section} grid gap-7 p-5 sm:p-8`} onSubmit={submit}>
         <div className="flex flex-wrap items-center gap-5"><Avatar id={coach} photo={draft.photoUrl} size="h-24 w-24"/><div><p className="text-xl font-extrabold tracking-[-.03em]">{c.name} 코치</p><label className="mt-2 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line px-4 text-sm font-bold focus-within:ring-2 focus-within:ring-brand hover:bg-page"><Icon name="upload" size={17}/>사진 바꾸기<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={e=>{photo(e.target.files?.[0]);e.target.value=''}}/></label>{error&&<p role="alert" className="mt-2 text-sm font-semibold text-[#b92531]">{error}</p>}</div></div>
         <label className="text-[15px] font-bold">소개<textarea rows={3} maxLength={500} className={`${field} mt-2 block resize-y text-[15px] font-normal`} value={draft.bio} onChange={e=>edit({bio:e.target.value})}/><span className="mt-1 block text-right text-[13px] font-normal text-muted">{draft.bio.length} / 500자</span></label>

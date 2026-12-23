@@ -8,10 +8,13 @@ import { useAction } from './use-action'
 import { deletedItems, keptItems } from './withdraw-info'
 
 const row = 'flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-left text-[15px] font-semibold hover:bg-page'
+const MENU = 'account-menu'
+/** 계정 메뉴는 긴 화면의 맨 아래에 있어서 위에서 바로 갈 수 있게 해요. */
+export const AccountButton = () => <Button kind="secondary" onClick={() => document.getElementById(MENU)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>계정 관리</Button>
 /** 앱에는 맨 아래 사이트 정보가 없어서 약관과 처리방침을 여기서 볼 수 있어야 해요. */
 export function AccountMenu({ withdraw }: { withdraw: () => void }) {
   const [reading, setReading] = useState<'terms' | 'privacy'>()
-  return <section className="mt-9"><SectionTitle title="계정"/><div className={`${section} divide-y divide-line overflow-hidden`}>
+  return <section id={MENU} className="mt-9"><SectionTitle title="계정"/><div className={`${section} divide-y divide-line overflow-hidden`}>
     <button type="button" aria-haspopup="dialog" onClick={() => setReading('terms')} className={row}>서비스 이용약관<Icon name="chevron" size={18} className="text-muted"/></button>
     <button type="button" aria-haspopup="dialog" onClick={() => setReading('privacy')} className={row}>개인정보 처리방침<Icon name="chevron" size={18} className="text-muted"/></button>
     <button type="button" onClick={withdraw} className={`${row} text-[#b92531]`}>회원 탈퇴<Icon name="chevron" size={18}/></button>
