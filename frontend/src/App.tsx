@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
-import { checkVideo, MAX_VIDEO_SECONDS, PoseError, readFirstPose, readPoses, skeletonEdges, visible } from './pose-analysis'
+import type { FormEvent, ReactNode, RefObject } from 'react'
+import { checkVideo, MAX_VIDEO_SECONDS, PoseError, readFirstPose, readPoses } from './pose-analysis'
 import type { AnalysisProgress, FirstPose, PoseTrack } from './pose-analysis'
 import { analyzeExercise, describe, directionNames, exerciseNames, exercisePlan, levelNames, metricNames, painParts, painTimings, phaseName, summarize, thresholds, toRequest, valueText } from './imbalance'
 import type { Analysis, AnalysisSummary, Direction, Exercise, Issue, Level, Measurement, Pain, PainPart, PainTiming, Problem } from './imbalance'
@@ -19,6 +19,7 @@ import { INQUIRY_FORM } from './links'
 import { CreditButton, CreditContext, CreditCost, CreditDialog, CreditHistory, EarningsPage, useShortage } from './credit'
 import { ReportButton, ReportContext, ReportDialog } from './support'
 import type { ReportTarget } from './admin-model'
+import { MediaPanel, sideColor, timeLabel, usePlayback } from './player'
 import { useServerStore } from './server/store'
 import { isApp } from './native'
 import { LiveVideo, useLiveCall } from './server/call-screen'
@@ -38,7 +39,6 @@ const sports = exercises.map(e => exerciseNames[e])
 const money = (value: number) => `${value.toLocaleString('ko-KR')}원`
 const priceText = (credits: number) => credits ? creditText(credits) : '무료'
 const priceNotice = '요청할 때 크레딧을 쓰고, 거절되거나 취소하면 돌려받아요.'
-const timeLabel = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
 const filming: Record<Exercise, { from: string; ready: string; frame: string }> = {
   SQUAT: { from: '뒤에서', ready: '바로 선 자세로 1~2초 있다가 시작하세요', frame: '카메라를 몸 뒤쪽 가운데에 두고, 머리부터 발끝까지 담아 주세요' },
   DEADLIFT: { from: '뒤에서', ready: '바를 잡기 전에 바로 선 자세로 1~2초 있어 주세요', frame: '카메라를 몸 뒤쪽 가운데에 두고, 머리부터 발끝까지 담아 주세요' },
@@ -49,7 +49,6 @@ const modes: {title: string; desc: string; icon: IconName; tone: string; page: P
   {title:'실시간 영상코칭', desc:'전문 트레이너와 영상통화로 연결해 운동 자세를 실시간으로 교정받으세요.', icon:'video', tone:'bg-[#e8f8f2] text-[#087657]', page:'trainers', action:'실시간 영상코칭 시작'},
   {title:'영상 피드백 채팅', desc:'운동 영상과 질문을 보내고 원하는 시간에 피드백을 확인하세요.', icon:'chat', tone:'bg-[#fff4e4] text-[#9a5200]', page:'chat', action:'피드백 채팅 열기'},
 ]
-const sideColor = { LEFT: '#2f5bff', RIGHT: '#f0592a' }
 // 가운데가 균형, 왼쪽·오른쪽으로 갈수록 그쪽으로 치우친 값이에요.
 function Gauge({m}: {m:Measurement}) {
   const {slight,notable}=thresholds[m.unit], max=notable*1.5
@@ -376,67 +375,6 @@ function Wizard({finish, verify}: {finish:(r:Report)=>void; verify:()=>Promise<v
   </div></>
 }
 
-function PoseOverlay({video,track,focus}: {video:HTMLVideoElement; track:PoseTrack; focus?:Measurement}) {
-  const canvas=useRef<HTMLCanvasElement>(null)
-  useEffect(()=>{
-    const el=canvas.current,ctx=el?.getContext('2d')
-    if(!el||!ctx)return
-    let pending=0
-    function paint(){
-      if(!el||!ctx)return
-      const w=el.clientWidth,h=el.clientHeight,px=window.devicePixelRatio||1
-      if(el.width!==Math.round(w*px)||el.height!==Math.round(h*px)){el.width=Math.round(w*px);el.height=Math.round(h*px)}
-      ctx.setTransform(px,0,0,px,0,0)
-      ctx.clearRect(0,0,w,h)
-      if(!video.videoWidth||!video.videoHeight)return
-      const t=video.currentTime
-      const frame=track.frames.reduce((a,b)=>Math.abs(a.time-t)<=Math.abs(b.time-t)?a:b)
-      if(Math.abs(frame.time-t)>.115)return
-      const scale=Math.min(w/video.videoWidth,h/video.videoHeight)
-      const vw=video.videoWidth*scale,vh=video.videoHeight*scale
-      const left=(w-vw)/2,top=(h-vh)/2
-      ctx.lineWidth=2;ctx.strokeStyle='#70e5ff';ctx.fillStyle='#effcff';ctx.lineCap='round'
-      ctx.shadowColor='#0b1b39';ctx.shadowBlur=4
-      ctx.beginPath()
-      for(const [a,b] of skeletonEdges){
-        const p=frame.points[a],q=frame.points[b]
-        if(visible(p)&&visible(q)){ctx.moveTo(left+p.x*vw,top+p.y*vh);ctx.lineTo(left+q.x*vw,top+q.y*vh)}
-      }
-      ctx.stroke()
-      for(const p of frame.points)if(visible(p)){ctx.beginPath();ctx.arc(left+p.x*vw,top+p.y*vh,2.4,0,2*Math.PI);ctx.fill()}
-      if(!focus?.direction||Math.abs(t*1000-focus.timeMs)>450)return
-      const at=(i:number)=>({x:left+frame.points[i].x*vw,y:top+frame.points[i].y*vh}), mid=(a:number,b:number)=>({x:(at(a).x+at(b).x)/2,y:(at(a).y+at(b).y)/2})
-      const right=focus.direction==='RIGHT'
-      const line={SHOULDER_TILT:[at(11),at(12)],PELVIS_TILT:[at(23),at(24)],PELVIS_SHIFT:[mid(27,28),mid(23,24)],KNEE_INWARD_DIFF:right?[at(24),at(26),at(28)]:[at(23),at(25),at(27)],WRIST_HEIGHT_DIFF:[at(15),at(16)],ELBOW_ANGLE_DIFF:right?[at(12),at(14),at(16)]:[at(11),at(13),at(15)]}[focus.metric]
-      ctx.beginPath();line.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y))
-      ctx.lineJoin='round';ctx.lineWidth=11;ctx.strokeStyle='white';ctx.stroke();ctx.lineWidth=7;ctx.strokeStyle=sideColor[focus.direction];ctx.stroke()
-    }
-    function tick(){paint();pending=requestAnimationFrame(tick)}
-    tick()
-    return ()=>cancelAnimationFrame(pending)
-  },[video,track,focus])
-  return <canvas aria-hidden="true" ref={canvas} className="pointer-events-none absolute inset-0 h-full w-full"/>
-}
-function MediaPanel({clip,label,clock,playing,track,focus,onFail}: {clip?:Clip;label:string;clock:number;playing:boolean;track?:PoseTrack;focus?:Measurement;onFail?:()=>void}) {
-  const video=useRef<HTMLVideoElement>(null)
-  const [overlayVideo,setOverlayVideo]=useState<HTMLVideoElement>()
-  const [error,setError]=useState(false)
-  useEffect(()=>{setError(false);setOverlayVideo(undefined)},[clip?.url])
-  useEffect(()=>{const v=video.current;if(v&&v.readyState>=1&&Math.abs(v.currentTime-clock)>(playing?.20:.04))v.currentTime=Math.min(clock,Number.isFinite(v.duration)?v.duration:clock)},[clock,playing])
-  useEffect(()=>{const v=video.current; if(v) {if(playing) void v.play().catch(()=>{}); else v.pause()}},[playing,clip?.url])
-  return <div className="relative isolate flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-[#0c1726] text-white">
-    {clip?.url && !error ? <video aria-label={label} ref={video} src={clip.url} muted playsInline onError={()=>{setError(true);onFail?.()}} onLoadedMetadata={e=>{const v=e.currentTarget;v.currentTime=Math.min(clock,v.duration);setOverlayVideo(v)}} className="absolute inset-0 h-full w-full object-contain"/> : <span className="flex items-center gap-2 px-3 text-center text-sm"><Icon name="video"/>{error?'영상을 불러올 수 없어요.':'첨부된 영상이 없어요.'}</span>}
-    {track&&overlayVideo&&!error&&<PoseOverlay track={track} video={overlayVideo} focus={focus}/>}
-    <span className="absolute top-2 left-2 rounded-lg bg-[#101828] px-2 py-1 text-xs font-bold">{label}</span><span className="absolute right-2 bottom-2 rounded-lg bg-[#101828] px-2 py-1 text-xs font-bold tabular-nums">{timeLabel(clock)}</span>
-    {focus?.direction&&Math.abs(clock*1000-focus.timeMs)<=450&&<span style={{background:sideColor[focus.direction]}} className="absolute bottom-2 left-2 rounded-lg px-2.5 py-1.5 text-sm font-bold">{describe(focus)}</span>}
-  </div>
-}
-function usePlayback(limit=15,from=0) {
-  const [clock,setClock]=useState(from),[playing,setPlaying]=useState(false)
-  useEffect(()=>{if(!playing)return;let prev=performance.now();const timer=window.setInterval(()=>{const now=performance.now(),elapsed=(now-prev)/1000;prev=now;setClock(t=>Math.min(limit,t+elapsed))},33);return ()=>window.clearInterval(timer)},[playing,limit])
-  useEffect(()=>{if(clock>=limit&&playing)setPlaying(false)},[clock,playing,limit])
-  return {clock,seek:setClock,playing,toggle:()=>{if(clock>=limit)setClock(0); setPlaying(!playing)}}
-}
 function MeasurementRow({m,exercise,repCount,open,toggle,scene}: {m:Measurement;exercise:Exercise;repCount:number;open:boolean;toggle:()=>void;scene?:()=>void}) {
   const id=useId()
   return <li><button type="button" aria-expanded={open} aria-controls={id} onClick={toggle} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-4 text-left hover:bg-page sm:grid-cols-[minmax(0,1fr)_minmax(0,260px)_76px] sm:px-6">
@@ -452,7 +390,7 @@ function Result({report, threads, send, call}: {report:Report; threads:Thread[];
   const issues=measurements.filter(m=>m.direction), key=(m:Measurement)=>m.metric+m.phase
   const hasScene=!!report.clip?.url
   const limit=report.track?.duration??10.5
-  const {clock,seek,playing,toggle}=usePlayback(limit,(issues[0]?.timeMs??0)/1000)
+  const {clock,seek,playing,toggle,source}=usePlayback(limit,(issues[0]?.timeMs??0)/1000)
   const [skeleton,setSkeleton]=useState(true),[opened,setOpened]=useState(issues[0]?key(issues[0]):''),[focus,setFocus]=useState<Measurement|undefined>(issues[0])
   const scene=useRef<HTMLElement>(null)
   function inspect(m:Measurement){if(playing)toggle();seek(m.timeMs/1000);setFocus(m);scene.current?.scrollIntoView({block:'nearest',behavior:'smooth'})}
@@ -467,7 +405,7 @@ function Result({report, threads, send, call}: {report:Report; threads:Thread[];
     </section>
     <div className={hasScene?'grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px]':'mx-auto max-w-4xl'}>
       {hasScene&&<section ref={scene} className={`${section} min-w-0 scroll-mt-24 p-4 sm:p-5 lg:sticky lg:top-24 lg:order-2`}><h2 className="mb-3 text-lg font-extrabold">내 운동 영상</h2>
-        <MediaPanel clip={report.clip} label="내 영상" clock={clock} playing={playing} track={skeleton?report.track:undefined} focus={focus}/>
+        <MediaPanel clip={report.clip} label="내 영상" clock={clock} playing={playing} source={source} track={report.track} skeleton={skeleton} focus={focus}/>
         <div className="mt-3 flex items-center gap-3"><button type="button" onClick={toggle} aria-label={playing?'일시 정지':'영상 재생'} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-[#2a3142]"><Icon name={playing?'pause':'play'} size={18}/></button><input aria-label="영상 시점" type="range" min={0} max={limit} step="any" value={clock} onChange={e=>seek(+e.target.value)} className="block min-h-11 min-w-0 flex-1 accent-brand"/></div>
         {issues.length>0?<><h3 className="mt-3 mb-2 text-sm font-bold text-muted">치우침이 보인 장면</h3><div className="grid gap-1.5">{issues.map(m=><button key={key(m)} type="button" aria-pressed={focus===m} onClick={()=>inspect(m)} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-left text-[15px] ${focus===m?'bg-[#eef2fb] ring-1 ring-[#b9c7ee]':'bg-page hover:bg-[#e9edf5]'}`}><strong className="text-brand-dark tabular-nums">{timeLabel(m.timeMs/1000)}</strong>{describe(m)}</button>)}</div></>:<p className="mt-2 text-[15px] text-muted">치우침이 보인 장면이 없어요.</p>}
         {report.track&&<div className="mt-3"><Button kind="ghost" pressed={skeleton} onClick={()=>setSkeleton(!skeleton)}>{skeleton?'관절선 숨기기':'관절선 보기'}</Button></div>}
@@ -588,8 +526,8 @@ function useThreadClip(thread?:Thread) {
   return {clip,setOpened,...usePlayback(clipSeconds(clip))}
 }
 // 회원과 코치가 함께 쓰는 영상 재생 칸. 이동 막대는 영상 길이에 맞춰요.
-function ClipPlayer({clip,clock,seek,playing,toggle,focus,label='첨부 영상',onFail}: {clip:Clip;clock:number;seek:(at:number)=>void;playing:boolean;toggle:()=>void;focus?:Measurement;label?:string;onFail?:()=>void}) {
-  return <><MediaPanel clip={clip} label={label} clock={clock} playing={playing} focus={focus} onFail={onFail}/><div className="mt-2 flex items-center gap-3"><button type="button" onClick={toggle} aria-label={playing?'일시 정지':'영상 재생'} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-[#2a3142]"><Icon name={playing?'pause':'play'} size={18}/></button><input type="range" aria-label="영상 시점" min={0} max={clipSeconds(clip)} step="any" value={clock} onChange={e=>seek(+e.target.value)} className="min-h-11 min-w-0 flex-1 accent-brand"/></div></>
+function ClipPlayer({clip,clock,seek,playing,toggle,source,focus,label='첨부 영상',onFail}: {clip:Clip;clock:number;seek:(at:number)=>void;playing:boolean;toggle:()=>void;source:RefObject<HTMLVideoElement|null>;focus?:Measurement;label?:string;onFail?:()=>void}) {
+  return <><MediaPanel clip={clip} label={label} clock={clock} playing={playing} source={source} focus={focus} onFail={onFail}/><div className="mt-2 flex items-center gap-3"><button type="button" onClick={toggle} aria-label={playing?'일시 정지':'영상 재생'} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-[#2a3142]"><Icon name={playing?'pause':'play'} size={18}/></button><input type="range" aria-label="영상 시점" min={0} max={clipSeconds(clip)} step="any" value={clock} onChange={e=>seek(+e.target.value)} className="min-h-11 min-w-0 flex-1 accent-brand"/></div></>
 }
 function RequestClip({clip,onFail}: {clip:Clip;onFail?:()=>void}) {
   const playback=usePlayback(clipSeconds(clip))
@@ -683,7 +621,7 @@ function Chat({threads,error,active,select,actions,start,discard,open,openById}:
   reading.current=shown
   const activeThread=threads.find(t=>t.id===shown)
   const cost=activeThread?.status==='DRAFT'?creditCost(coaches[activeThread.coach].feedbackPrice):0, {short,charge}=useShortage(cost)
-  const {clip:playerClip,setOpened,clock,seek,playing,toggle}=useThreadClip(activeThread)
+  const {clip:playerClip,setOpened,clock,seek,playing,toggle,source}=useThreadClip(activeThread)
   const player=useRef<HTMLDivElement>(null)
   useEffect(()=>{if(activeThread&&activeThread.status!=='DRAFT')actions.load(activeThread.id)},[shown])
   // 답변이 가리키는 영상을 열고 그 시점으로 옮겨요.
@@ -718,7 +656,7 @@ function Chat({threads,error,active,select,actions,start,discard,open,openById}:
     <aside className={`border-line md:border-r ${activeThread?'hidden md:block':''}`}>{[{title:'진행 중',list:ongoing},{title:'종료된 대화',list:past}].map(({title,list})=>(list.length>0||title==='진행 중')&&<section key={title}><h2 className="border-b border-line bg-page/60 px-4 py-3 text-sm font-extrabold">{title} {list.length}</h2>{list.length?list.map(t=><button key={t.id} onClick={()=>pick(t.id)} aria-current={shown===t.id?'true':undefined} className={`flex min-h-[80px] w-full items-center gap-3 border-b border-line p-4 text-left hover:bg-page ${shown===t.id?'bg-[#edf2ff]':''}`}><Avatar id={t.coach} size="h-12 w-12"/><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="text-[15px]">{coaches[t.coach].name} 코치</strong>{!reviewable(t)?<Status value={t.closeRequestedAt?'종료 제안':threadLabel[t.status]}/>:t.review?<Stars value={t.review.rating} size={13}/>:<span className="text-[13px] font-bold whitespace-nowrap text-brand-dark">리뷰 남기기</span>}</span><span className="mt-0.5 block truncate text-sm text-muted">{(t.messages.at(-1)??t.preview)?.text||(t.messages.length||t.preview?'영상을 보냈어요':'첫 질문을 보내 주세요')}</span></span></button>):<p className="border-b border-line p-4 text-sm text-muted">진행 중인 대화가 없어요.</p>}</section>)}</aside>
     {activeThread?<section className="flex min-w-0 flex-col"><header className="flex flex-wrap items-center gap-3 border-b border-line p-3 sm:px-5"><span className="md:hidden"><Button kind="ghost" onClick={()=>pick(null)}><Icon name="back" size={17}/>목록</Button></span><Avatar id={activeThread.coach} size="h-9 w-9"/><h2 className="flex-1 font-extrabold">{coaches[activeThread.coach].name} 코치</h2>{(answering(activeThread)||activeThread.status==='CLOSED')&&<AnswerCount thread={activeThread}/>}<Status value={activeThread.closeRequestedAt?'종료 제안':threadLabel[activeThread.status]}/>{activeThread.status!=='DRAFT'&&<ReportButton userId={activeThread.coach} name={coaches[activeThread.coach].name} kind="트레이너" threadId={activeThread.id}/>}{answering(activeThread)&&!confirming&&<Button kind="secondary" onClick={()=>setConfirming(true)}>대화 끝내기</Button>}</header>
       {answering(activeThread)&&confirming&&<div role="group" aria-label="대화 끝내기 확인" className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-[#fff6f7] p-4 sm:px-5"><p className="min-w-0 flex-1 basis-64 text-[15px]"><strong className="block">이 대화를 끝낼까요?</strong><span className="text-sm text-muted">아직 답변을 {answersLeft(activeThread)}회 더 받을 수 있어요. 끝내면 되돌릴 수 없어요.{!!activeThread.cost&&(answers(activeThread)?' 쓴 크레딧은 돌려받지 못해요.':` 아직 답변을 받지 않아서 ${creditText(activeThread.cost)}을 돌려받아요.`)}</span></p><div className="flex gap-2"><Button kind="secondary" onClick={()=>setConfirming(false)}>계속하기</Button><Button kind="danger" disabled={pending} onClick={()=>finish(()=>actions.end(activeThread))}>끝내기</Button></div></div>}
-      <div className="max-h-[620px] flex-1 space-y-4 overflow-y-auto bg-page p-4 sm:p-5">{playerClip&&<div ref={player} className="max-w-sm"><ClipPlayer clip={playerClip} label={playerClip.name} clock={clock} seek={seek} playing={playing} toggle={toggle} onFail={playerClip.videoId===undefined?undefined:()=>actions.reloadVideo(activeThread.id,playerClip.videoId!)}/></div>}
+      <div className="max-h-[620px] flex-1 space-y-4 overflow-y-auto bg-page p-4 sm:p-5">{playerClip&&<div ref={player} className="max-w-sm"><ClipPlayer clip={playerClip} label={playerClip.name} clock={clock} seek={seek} playing={playing} toggle={toggle} source={source} onFail={playerClip.videoId===undefined?undefined:()=>actions.reloadVideo(activeThread.id,playerClip.videoId!)}/></div>}
       {activeThread.messagesError&&<div role="alert" className="flex flex-wrap items-center gap-3 text-[15px] font-semibold text-[#b92531]">{activeThread.messagesError}<Button kind="secondary" onClick={()=>actions.load(activeThread.id)}>다시 불러오기</Button></div>}{activeThread.messagesLoading&&!activeThread.messages.length&&<p role="status" className="text-center text-[15px] text-muted">메시지를 불러오는 중이에요.</p>}{activeThread.status==='DRAFT'&&!activeThread.messages.length&&<Empty text="첫 질문이나 운동 영상을 보내면 코치에게 요청이 전달돼요."/>}{activeThread.messages.map((m,i)=><div key={i} className={`flex ${m.senderRole==='MEMBER'?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed break-words ${m.senderRole==='MEMBER'?'bg-brand text-white':'border border-line bg-white'}`}>{m.senderRole==='TRAINER'&&<strong className="mb-1 block">{coaches[activeThread.coach].name} 코치</strong>}{m.clip&&<strong className="mb-1 block">첨부 영상: {m.clip.name}</strong>}{m.clip&&!sameClip(m.clip,playerClip)&&<Button kind="secondary" onClick={()=>watch(m.clip!)}><Icon name="play" size={14}/>이 영상 보기</Button>}<ResultLink result={m.result} analysis={m.analysis} open={open} openById={openById}/>{m.text&&<p>{m.text}</p>}{m.target&&<Button kind="ghost" onClick={()=>watch(m.target!.clip,m.target!.timeMs/1000)}><Icon name="play" size={14}/>{timeLabel(m.target.timeMs/1000)} 장면 보기</Button>}</div></div>)}{ended(activeThread)&&<p className="border-t border-[#d5dce8] pt-4 text-center text-sm text-muted">{endText(activeThread,coaches[activeThread.coach].name)}</p>}<div ref={end}/></div>
       {reviewable(activeThread)&&<div ref={reviewArea} className="border-t border-line bg-[#fffaf0] p-4 sm:px-5"><ThreadReview key={activeThread.id} thread={activeThread} save={review=>actions.review(activeThread,review)}/></div>}
       {ended(activeThread)?<div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-5"><p className="text-[15px]"><strong className="block">{activeThread.status==='DECLINED'?'받지 못한 요청이에요':activeThread.status==='CANCELED'?'취소한 요청이에요':activeThread.status==='EXPIRED'?'기한이 지난 요청이에요':'종료된 대화예요'}</strong><span className="text-sm text-muted">{!!activeThread.cost&&refunded(activeThread)&&`${creditText(activeThread.cost??0)}을 돌려받았어요. `}새로 요청하면 답변을 최대 {coaches[activeThread.coach].feedbackAnswerLimit}회 받을 수 있어요.</span></p><div className="flex flex-wrap gap-2"><Button kind="secondary" onClick={()=>setFinding(true)}>다른 코치 찾기</Button><Button onClick={()=>begin(activeThread.coach)}>새로 요청하기</Button></div></div>:<form onSubmit={send} className="space-y-2 border-t border-line p-3 sm:p-4">{activeThread.closeRequestedAt&&<div role="group" aria-label="종료 제안" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#fff3dc] p-4"><p className="min-w-0 flex-1 basis-64 text-[15px]"><strong className="block">{coaches[activeThread.coach].name} 코치가 대화를 종료하자고 했어요</strong><span className="text-sm text-[#704600]">아직 답변을 {answersLeft(activeThread)}회 더 받을 수 있어요. 종료하면 되돌릴 수 없어요.</span></p><div className="flex gap-2"><Button kind="secondary" disabled={pending} onClick={()=>finish(()=>actions.answerClose(activeThread,true))}>종료할게요</Button><Button disabled={pending} onClick={()=>void run(()=>actions.answerClose(activeThread,false))}>계속할게요</Button></div></div>}<CreditCost cost={cost}/>{upload&&<Upload clip={clip} onChange={setClip} label="채팅에 첨부할 영상 올리기"/>}<div className="flex flex-wrap gap-2 sm:flex-nowrap"><Button kind="secondary" pressed={upload} onClick={()=>setUpload(!upload)}><Icon name="upload" size={17}/>영상 첨부</Button><input className={`${field} min-w-0 flex-1 basis-28`} aria-label="질문 입력" placeholder="질문을 입력하세요" value={text} readOnly={pending} onChange={e=>setText(e.target.value)}/>{short?<Button onClick={charge}>크레딧 충전하기</Button>:<Button type="submit" disabled={pending||(!text.trim()&&!clip)}>{pending?'보내는 중':'전송'}</Button>}</div>{pending&&clip&&<div className="flex items-center gap-3 text-sm" role="status">영상 올리는 중{percent!==undefined&&` ${Math.round(percent)}%`}<progress aria-label="영상 올리는 중" max={100} value={percent} className="min-w-0 flex-1 accent-brand"/><Button kind="ghost" onClick={()=>sending.current?.abort()}>취소</Button></div>}{failure&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{failure}</p>}<p className="text-[13px] text-muted">{answering(activeThread)?`답변을 ${answersLeft(activeThread)}회 더 받을 수 있어요. 모두 받으면 대화가 자동으로 종료돼요.`:`코치가 요청을 수락하면 답변을 최대 ${activeThread.answerLimit}회 받을 수 있어요.`}</p>{activeThread.status==='DRAFT'&&<div className="-ml-3"><Button kind="ghost" onClick={()=>discard(activeThread)}>작성 취소</Button></div>}{activeThread.status==='REQUESTED'&&(confirming?<div role="group" aria-label="요청 취소 확인" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-page p-3"><p className="text-[15px] font-semibold">코치에게 보낸 요청을 취소할까요?{!!activeThread.cost&&` ${activeThread.cost}크레딧을 돌려받아요.`}</p><div className="flex gap-2"><Button kind="secondary" onClick={()=>setConfirming(false)}>계속 기다리기</Button><Button kind="danger" disabled={pending} onClick={()=>{setConfirming(false);void run(()=>actions.cancel(activeThread))}}>요청 취소</Button></div></div>:<div className="-ml-3"><Button kind="ghost" onClick={()=>setConfirming(true)}>요청 취소</Button></div>)}</form>}
@@ -935,7 +873,7 @@ function TrainerThread({thread,actions,back}: {thread:Thread;actions:TrainerActi
   // 측정 시점은 그 결과와 함께 보낸 영상에서만 맞아요.
   const measured=thread.messages.filter(m=>m.result||m.analysis).at(-1), resultClip=measured?.clip
   const attached=useAttached(measured?.result,measured?.analysis?.id), result=measured?attached.result:undefined
-  const {clip,setOpened,clock,seek,playing,toggle}=useThreadClip(thread)
+  const {clip,setOpened,clock,seek,playing,toggle,source}=useThreadClip(thread)
   const answered=answers(thread)>0, done=ended(thread), left=answersLeft(thread), last=left===1
   const issues=result?.measurements.filter(m=>m.direction)??[]
   function jump(next:Clip,at=0,m?:Measurement){if(playing)toggle();setOpened(next);seek(at);setFocus(m)}
@@ -949,7 +887,7 @@ function TrainerThread({thread,actions,back}: {thread:Thread;actions:TrainerActi
       {thread.closeRequestedAt&&!done&&<p role="status" className="border-b border-line bg-[#fff3dc] p-4 text-[15px] text-[#704600] sm:px-5"><strong className="block">종료를 제안했어요. 회원의 답을 기다리고 있어요.</strong><span className="text-sm">새 메시지를 보내면 제안이 취소돼요.</span></p>}
       {closing&&!done&&!thread.closeRequestedAt&&<div role="group" aria-label="종료 제안 확인" className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-[#fff6f7] p-4 sm:px-5"><p className="text-[15px]"><strong className="block">회원에게 종료를 제안할까요?</strong><span className="text-sm text-muted">아직 답변이 {left}회 남아서 회원이 동의해야 종료돼요.</span></p><div className="flex gap-2"><Button kind="secondary" onClick={()=>setClosing(false)}>계속하기</Button><Button disabled={pending} onClick={()=>{void run(()=>actions.proposeClose(thread));setClosing(false)}}>제안하기</Button></div></div>}
       {(measured?.result||measured?.analysis)&&<details className="border-b border-line px-4 sm:px-5 xl:hidden"><summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-[15px] font-bold">회원의 측정 결과 보기<Status value={levelNames[(measured.result??measured.analysis)!.overallLevel]}/></summary><div className="mx-auto max-w-[480px] pt-2 pb-5">{panel}</div></details>}
-      {clip&&<div className="border-b border-line p-3 sm:px-5 sm:py-4"><div className="mx-auto max-w-[460px]"><ClipPlayer clip={clip} label={clip.name} clock={clock} seek={seek} playing={playing} toggle={toggle} focus={focus} onFail={clip.videoId===undefined?undefined:()=>actions.reloadVideo(thread.id,clip.videoId!)}/></div></div>}
+      {clip&&<div className="border-b border-line p-3 sm:px-5 sm:py-4"><div className="mx-auto max-w-[460px]"><ClipPlayer clip={clip} label={clip.name} clock={clock} seek={seek} playing={playing} toggle={toggle} source={source} focus={focus} onFail={clip.videoId===undefined?undefined:()=>actions.reloadVideo(thread.id,clip.videoId!)}/></div></div>}
       <div className="max-h-[440px] min-h-52 flex-1 space-y-3 overflow-y-auto bg-page p-4 sm:p-5">{thread.messagesError&&<div role="alert" className="flex flex-wrap items-center gap-3 text-[15px] font-semibold text-[#b92531]">{thread.messagesError}<Button kind="secondary" onClick={()=>actions.load(thread.id)}>다시 불러오기</Button></div>}{thread.messagesLoading&&!thread.messages.length&&<p role="status" className="text-center text-[15px] text-muted">메시지를 불러오는 중이에요.</p>}{thread.messages.map((m,i)=><div key={i} className={`flex ${m.senderRole==='TRAINER'?'justify-end':''}`}><div className={`max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed break-words ${m.senderRole==='TRAINER'?'bg-brand text-white':'border border-line bg-white'}`}>{m.clip&&<p className="mb-1 text-sm font-bold text-muted">첨부 영상: {m.clip.name}</p>}{m.clip&&!sameClip(m.clip,clip)&&<Button kind="secondary" onClick={()=>jump(m.clip!)}><Icon name="play" size={14}/>이 영상 보기</Button>}{(m.result||m.analysis)&&<p className="mb-1 text-sm font-bold text-muted">{exerciseNames[(m.result??m.analysis)!.exercise]} 측정 결과를 보냈어요</p>}{m.target&&<button type="button" onClick={()=>jump(m.target!.clip,m.target!.timeMs/1000)} className="mb-1 inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-white/18 px-2 text-sm font-bold tabular-nums hover:bg-white/30"><Icon name="play" size={12}/>{timeLabel(m.target.timeMs/1000)}</button>}<p>{m.text}</p></div></div>)}<div ref={end}/></div>
       {done?<div className="space-y-3 border-t border-line p-5"><p className="text-center text-[15px] text-muted">{thread.closeReason==='ADMIN_ENDED'?'운영 사유로 종료된 대화예요.':thread.closeReason==='MEMBER_AGREED'?'회원이 동의해서 종료된 대화예요.':thread.closeReason==='MEMBER_ENDED'?'회원이 끝낸 대화예요.':`답변 ${thread.answerLimit}회를 모두 보내서 자동으로 종료됐어요.`} 기록만 볼 수 있어요.</p>{thread.review&&<ReceivedReview review={thread.review}/>}</div>:<form onSubmit={send} className="space-y-2.5 border-t border-line p-3 sm:p-4">{issues.length>0&&<div className="flex flex-wrap items-center gap-1.5"><span className="mr-1 text-[13px] font-semibold text-muted">측정 내용 넣기</span>{issues.map(m=><button key={m.metric+m.phase} type="button" onClick={()=>{setText(prev=>`${prev.trim()?`${prev.trim()} `:''}${phaseName(m.phase,result!.exercise)}에서 ${describe(m)}. `);if(resultClip)jump(resultClip,m.timeMs/1000,m)}} className="min-h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-page">{describe(m)}</button>)}</div>}
         <textarea rows={2} className={`${field} block resize-y text-[15px]`} aria-label="답변" placeholder="회원에게 보낼 답변을 입력하세요" value={text} readOnly={pending} onChange={e=>setText(e.target.value)}/><div className="flex flex-wrap items-center justify-between gap-2">{clip?<label className="flex min-h-11 cursor-pointer items-center gap-2 text-[15px] font-semibold"><input type="checkbox" checked={mark} onChange={e=>setMark(e.target.checked)} className="h-5 w-5 accent-brand"/>{timeLabel(clock)} 장면에 남기기</label>:<span/>}<Button type="submit" disabled={pending||!text.trim()}><Icon name="send" size={17}/>{last?'마지막 답변 보내고 종료':'답변 보내기'}</Button></div>{last&&<p className="text-right text-sm font-semibold text-[#845000]">이번이 마지막 답변이에요. 보내면 대화가 자동으로 종료돼요.</p>}{error&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{error}</p>}</form>}
