@@ -6,7 +6,7 @@
 
 ### 혼자 운동해도, 자세는 혼자 고민하지 않도록.
 
-운동 영상으로 좌우 불균형을 살펴보고, 트레이너와 실시간 코칭·영상 피드백으로 연결하는 운동 자세 코칭 플랫폼입니다.
+운동 영상에서 어깨와 골반의 좌우 차이를 확인하고, 궁금한 동작은 영상통화나 채팅으로 트레이너에게 물어보세요.
 
 **[서비스 바로가기](https://samgim.finel.co.kr/)** · **[시연 영상](#시연-영상)** · **[실행 방법](#로컬에서-실행하기)** · **[팀 소개](#team-23--삼김)**
 
@@ -40,16 +40,42 @@ FormMate는 **측정 → 코칭 연결 → 피드백**을 한 서비스 안에�
 
 ## 시연 영상
 
-### 서비스 소개 영상
+### 실시간 영상 코칭
 
-[![FormMate 서비스 소개 영상 미리보기](docs/assets/formmate-overview.gif)](https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/formmate-overview.mp4)
+스쿼트 측정 결과를 코치에게 공유합니다. 코치는 영상통화로 동작을 보면서 어느 쪽 어깨가 먼저 내려가는지 알려줍니다.
 
-**[소개 영상 MP4 보기](docs/assets/formmate-overview.mp4)** · **[직접 서비스 이용하기](https://samgim.finel.co.kr/)**
+<table align="center">
+<tr><th width="330">사용자</th><th width="330">코치</th></tr>
+<tr>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-user.mp4"><img src="docs/assets/demos/live-user.gif" alt="실시간 영상 코칭 사용자 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-user.mp4">전체 영상 · 28초</a></td>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-coach.mp4"><img src="docs/assets/demos/live-coach.gif" alt="실시간 영상 코칭 코치 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/live-coach.mp4">전체 영상 · 24초</a></td>
+</tr>
+</table>
 
-실제 배포된 서비스의 공개 홈 화면을 Aside에서 캡처한 약 18초 분량의 소개 영상입니다. 홈의 움직이는 자세 안내와 세 가지 기능 소개를 담았습니다. 로그인 후 측정·코칭·채팅을 완료하는 시연 영상과는 구분됩니다.
+### 영상 피드백 채팅
+
+사용자가 운동 영상과 질문을 보내면 코치가 해당 장면에 답변을 남깁니다. 답변의 **00:05**를 누르면 그 장면부터 다시 볼 수 있습니다.
+
+<table align="center">
+<tr><th width="330">사용자</th><th width="330">코치</th></tr>
+<tr>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-user.mp4"><img src="docs/assets/demos/chat-user.gif" alt="영상 피드백 채팅 사용자 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-user.mp4">전체 영상 · 19초</a></td>
+<td align="center"><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-coach.mp4"><img src="docs/assets/demos/chat-coach.gif" alt="영상 피드백 채팅 코치 화면" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/chat-coach.mp4">전체 영상 · 17초</a></td>
+</tr>
+</table>
+
+### 카카오 로그인과 크레딧 사용
+
+카카오로 로그인한 뒤 테스트 결제로 크레딧을 충전합니다. 코칭이 끝나면 마이페이지에서 사용 내역과 잔액을 확인할 수 있습니다.
+
+<p align="center">
+<a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/credits.mp4"><img src="docs/assets/demos/credits.gif" alt="사용자의 카카오 로그인, 테스트 충전, 영상 코칭과 사용 내역 확인" width="224" /></a><br /><a href="https://github.com/samgim-hackathon-team/samgim-hackathon/blob/main/docs/assets/demos/credits.mp4">전체 영상 · 51초</a>
+</p>
 
 <details>
-<summary>세 가지 기능 안내 화면 보기</summary>
+<summary>서비스 홈 영상과 기능 안내 화면</summary>
+
+[![FormMate 홈 미리보기](docs/assets/formmate-overview.gif)](docs/assets/formmate-overview.mp4)
 
 ![FormMate 기능 안내](docs/assets/features.png)
 
@@ -127,14 +153,16 @@ pnpm build
 ./gradlew test
 ```
 
+[서비스 바로가기](https://samgim.finel.co.kr/) · [문의하기](mailto:teamformmate@gmail.com)
+
 ## TEAM 23 · 삼김
 
-세종대학교 2026 AI 해커톤 · **세종대 폼메이트 개발팀**
+세종대학교 2026 AI 해커톤 · FormMate 개발팀
 
-| 김민욱 | 김병훈 | 김찬영 |
-| :---: | :---: | :---: |
-| [<img src="https://github.com/hapdaypy.png?size=120" width="88" alt="김민욱 GitHub 프로필" />](https://github.com/hapdaypy) | [<img src="https://github.com/Banghun.png?size=120" width="88" alt="김병훈 GitHub 프로필" />](https://github.com/Banghun) | [<img src="https://github.com/chanbonggg.png?size=120" width="88" alt="김찬영 GitHub 프로필" />](https://github.com/chanbonggg) |
-| [@hapdaypy](https://github.com/hapdaypy) | [@Banghun](https://github.com/Banghun) | [@chanbonggg](https://github.com/chanbonggg) |
-
-서비스: **https://samgim.finel.co.kr/**
-문의: **teamformmate@gmail.com**
+<table align="center">
+<tr>
+<td align="center" width="220"><a href="https://github.com/hapdaypy"><img src="https://github.com/hapdaypy.png?size=200" alt="김민욱 GitHub 프로필" width="100" height="100" /><br /><strong>김민욱</strong><br />@hapdaypy</a></td>
+<td align="center" width="220"><a href="https://github.com/Banghun"><img src="https://github.com/Banghun.png?size=200" alt="김병훈 GitHub 프로필" width="100" height="100" /><br /><strong>김병훈</strong><br />@Banghun</a></td>
+<td align="center" width="220"><a href="https://github.com/chanbonggg"><img src="https://github.com/chanbonggg.png?size=200" alt="김찬영 GitHub 프로필" width="100" height="100" /><br /><strong>김찬영</strong><br />@chanbonggg</a></td>
+</tr>
+</table>
