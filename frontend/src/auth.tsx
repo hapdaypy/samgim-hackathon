@@ -46,7 +46,7 @@ function EmailCheck({ store, purpose, first = '', fixed, verified }: { store: Se
     <p role="status" className="text-[15px] text-muted"><strong className="break-all text-ink">{sent}</strong>로 인증번호를 보냈어요. 5분 안에 적어 주세요. 메일이 없으면 스팸함도 확인해 주세요.</p>
     <label className={label}>인증번호<input required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} title="숫자 6자리" placeholder="숫자 6자리" className={`${input} text-lg tracking-[.2em] tabular-nums`} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label>
     <Problem text={error}/>
-    <div className="grid gap-1"><Button type="submit" disabled={pending || code.length !== 6}>확인</Button><div className="flex flex-wrap justify-center"><Button kind="ghost" disabled={pending || wait > 0} onClick={send}>{wait > 0 ? `다시 보내기 (${wait}초)` : '다시 보내기'}</Button>{!fixed && <Button kind="ghost" onClick={() => setSent('')}>이메일 바꾸기</Button>}</div></div></form>
+    <div className="grid gap-1"><Button type="submit" disabled={pending || code.length !== 6}>확인</Button><div className="grid justify-items-center gap-1"><Button kind="ghost" disabled={pending || wait > 0} onClick={send}>{wait > 0 ? `다시 보내기 (${wait}초)` : '다시 보내기'}</Button>{!fixed && <Button kind="ghost" onClick={() => setSent('')}>이메일 바꾸기</Button>}</div></div></form>
 }
 
 function SignUp({ store, role, setRole, enter, login, reset, kakao }: { store: SessionStore; role: SignRole; setRole: (role: SignRole) => void; enter: Enter; login: (email: string) => void; reset: (email: string) => void; kakao: () => void }) {
@@ -54,7 +54,7 @@ function SignUp({ store, role, setRole, enter, login, reset, kakao }: { store: S
   const { pending, error, setError, run } = useAction()
   if (!checked) return <><Heading title="회원가입" desc="쓰고 있는 이메일인지 먼저 확인할게요."/><div className="mt-6"><EmailCheck store={store} purpose="SIGNUP" verified={(email, result) => { setChecked({ email, ...result }); if (result.account) setRole(result.account.role) }}/></div></>
   const { account, email, token } = checked
-  if (account) return <><Heading title="이미 가입한 이메일이에요" desc={<><strong className="break-all text-ink">{email}</strong>로 가입한 {roleNames[account.role]} 계정이 있어요.</>}/>
+  if (account) return <><Heading title="이미 존재하는 계정이에요" desc={<><strong className="break-all text-ink">{email}</strong>로 가입한 {roleNames[account.role]} 계정이 있어요.</>}/>
     <div className="mt-6 grid gap-2">{account.hasPassword && <Button onClick={() => login(email)}>로그인하기</Button>}{account.kakaoLinked && store.kakao.enabled && <button type="button" onClick={kakao} className={kakaoButton}><KakaoMark/>카카오로 로그인</button>}<Button kind="secondary" onClick={() => reset(email)}>비밀번호 새로 정하기</Button><Button kind="ghost" onClick={() => setChecked(undefined)}>다른 이메일로 가입</Button></div></>
   function submit() {
     const problem = passwordProblem(password)

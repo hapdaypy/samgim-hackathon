@@ -38,7 +38,7 @@ const messages: Record<string, string> = {
   CHARGE_DISABLED: '지금은 충전할 수 없어요.',
   INVALID_CODE: '인증번호가 맞지 않거나 만료됐어요. 다시 확인하거나 새로 받아 주세요.',
   INVALID_VERIFICATION: '이메일 인증이 만료됐어요. 이메일을 다시 확인해 주세요.',
-  EMAIL_ALREADY_USED: '이미 가입한 이메일이에요. 로그인해 주세요.',
+  EMAIL_ALREADY_USED: '이미 존재하는 계정이에요. 로그인해 주세요.',
   KAKAO_LOGIN_FAILED: '카카오 로그인이 만료됐어요. 다시 시도해 주세요.',
   INVALID_KAKAO_TICKET: '카카오 로그인이 만료됐어요. 처음부터 다시 해 주세요.',
   KAKAO_ALREADY_LINKED: '이 카카오나 계정은 이미 다른 곳에 연결돼 있어요.',
