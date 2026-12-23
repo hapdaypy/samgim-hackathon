@@ -65,7 +65,6 @@ pnpm build:app
 
 ## 아직 안 된 것
 
-- 회원 탈퇴 화면(서버의 `POST /users/me/withdraw`는 있음)
 - 통화가 끊겼을 때 다시 연결하기(ICE restart)
 - 메시지 전송에 쓰는 `crypto.randomUUID()`는 `localhost`나 HTTPS에서만 동작합니다. 배포는 HTTPS로 합니다.
 - 실제 측정 기준값 확인: [측정 확인 결과](../docs/plan/measure-check.md)
