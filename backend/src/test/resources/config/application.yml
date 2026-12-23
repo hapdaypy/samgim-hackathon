@@ -1,0 +1,7 @@
+app:
+  media:
+    dir: build/test-media
+    url-secret: test-only-media-url-secret-0123456789
+  call:
+    # 접속하지 않은 사용자의 통화를 SQL로 넣는 테스트가 있어, 기본 테스트에서는 PEER_LEFT가 끼어들지 않게 한다.
+    peer-left-timeout: 1h

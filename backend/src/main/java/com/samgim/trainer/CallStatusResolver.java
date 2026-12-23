@@ -1,23 +1,37 @@
 package com.samgim.trainer;
 
-import java.util.List;
+import java.util.Set;
 
+import com.samgim.realtime.Connections;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+
+import static java.util.stream.Collectors.toSet;
 
 @Component
 class CallStatusResolver {
-    // 4·5단계에서 접속 여부와 통화 여부를 함께 반영한다.
-    CallStatus resolve(boolean available) {
-        return available ? CallStatus.AVAILABLE : CallStatus.OFFLINE;
+    private final Connections connections;
+    private final ObjectProvider<TrainerBusySource> busySources;
+
+    CallStatusResolver(Connections connections, ObjectProvider<TrainerBusySource> busySources) {
+        this.connections = connections;
+        this.busySources = busySources;
     }
 
-    List<Boolean> availabilityFor(CallStatus status) {
-        List<Boolean> values = List.of(true, false);
-        if (status == null) {
-            return values;
+    /** 요청마다 한 번 읽어 거르기와 응답에 같은 값을 쓴다. */
+    Snapshot snapshot() {
+        Set<Long> busy = busySources.stream()
+                .flatMap(source -> source.busyTrainerIds().stream())
+                .collect(toSet());
+        return new Snapshot(connections.onlineUserIds(), busy);
+    }
+
+    record Snapshot(Set<Long> online, Set<Long> busy) {
+        CallStatus resolve(long trainerId, boolean available) {
+            if (busy.contains(trainerId)) {
+                return CallStatus.BUSY;
+            }
+            return available && online.contains(trainerId) ? CallStatus.AVAILABLE : CallStatus.OFFLINE;
         }
-        return values.stream()
-                .filter(available -> resolve(available) == status)
-                .toList();
     }
 }

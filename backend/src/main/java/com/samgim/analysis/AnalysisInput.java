@@ -9,8 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.samgim.common.ApiException;
-import com.samgim.common.ErrorResponse.FieldError;
-import org.springframework.http.HttpStatus;
+import com.samgim.common.InvalidInput;
 
 import static com.samgim.analysis.AnalysisRequest.Measurement;
 import static com.samgim.analysis.AnalysisRequest.Rep;
@@ -96,7 +95,6 @@ final class AnalysisInput {
     }
 
     static ApiException invalid(String field, String reason) {
-        return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "입력값을 확인해 주세요.",
-                List.of(new FieldError(field, reason)));
+        return InvalidInput.field(field, reason);
     }
 }
