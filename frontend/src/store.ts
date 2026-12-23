@@ -7,7 +7,9 @@ import type { AnalysisSummary } from './imbalance'
 
 export type SignRole = 'MEMBER' | 'TRAINER'
 export type SignInValues = { email: string; password: string; role: SignRole }
-export type CodePurpose = 'SIGNUP' | 'PASSWORD_RESET'
+export type CodePurpose = 'SIGNUP' | 'PASSWORD_RESET' | 'WITHDRAW'
+/** 탈퇴할 때 본인인지 확인할 방법을 고르는 데 써요. */
+export type Account = { email: string; hasPassword: boolean }
 /** 확인한 이메일. token은 30분 동안 한 번만 쓸 수 있어요. account는 이미 가입한 이메일일 때만 있어요. */
 export type VerifiedEmail = { token: string; account?: { role: SignRole; hasPassword: boolean; kakaoLinked: boolean } }
 /** 카카오로 확인했지만 계정이 없을 때. link면 같은 이메일로 가입한 계정이 있어요. email이 없으면 인증번호로 확인해야 해요. */
@@ -35,6 +37,7 @@ export type SessionStore = {
   user?: Member
   /** 계정이 바뀌면 화면이 가진 상태를 비워요. 로그아웃 상태면 undefined예요. */
   userId?: number
+  account?: Account
   /** 새로고침 뒤 저장한 로그인을 확인하는 중 */
   restoring: boolean
   /** 로그인 화면에 보여줄 안내(로그인 만료, 복원 실패) */
@@ -45,6 +48,8 @@ export type SessionStore = {
   signIn(values: SignInValues): Promise<Member>
   /** 관리자 로그인. 이 탭에서만 유지돼요. */
   signInAdmin(values: { email: string; password: string }): Promise<Member>
+  /** 계정과 데이터를 모두 지우고 로그아웃해요. 비밀번호나 인증한 이메일(token) 중 하나로 확인해요. */
+  withdraw(proof: { password?: string; token?: string }): Promise<void>
   sendCode(email: string, purpose: CodePurpose): Promise<void>
   verifyCode(email: string, purpose: CodePurpose, code: string): Promise<VerifiedEmail>
   signUp(values: { role: SignRole; token: string; name: string; password: string }): Promise<Member>

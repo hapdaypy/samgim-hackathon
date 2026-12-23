@@ -37,7 +37,19 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 - 앱에서만 다른 모양은 Tailwind의 `app:`(예: `app:max-md:h-14`)과 `src/index.css`의 `.app`으로 씁니다.
 - 카카오 로그인은 휴대전화 브라우저에서 하고 웹의 `/auth/kakao`를 거쳐 앱으로 돌아옵니다. 웹도 이 코드가 들어간 버전으로 배포돼 있어야 하고, 앱을 빌드할 때 `VITE_KAKAO_REST_API_KEY`가 필요합니다.
 - 푸시 알림이 없어서 앱을 닫으면 통화 요청을 받지 못합니다.
-- iOS와 스토어용 서명은 아직 없습니다.
+- iOS는 아직 없습니다.
+
+### 스토어용 파일(AAB)
+
+```bash
+pnpm build:app
+(cd android && FORMMATE_SIGNING=/키가/있는/곳/signing.properties ./gradlew bundleRelease)   # android/app/build/outputs/bundle/release/app-release.aab
+```
+
+- `signing.properties`에는 `storeFile`, `storePassword`, `keyAlias`, `keyPassword`를 적습니다. 키와 이 파일은 저장소에 넣지 않습니다. `FORMMATE_SIGNING`이 없으면 서명하지 않은 파일이 나옵니다.
+- 올릴 때마다 `android/app/build.gradle`의 `versionCode`를 1씩 올립니다.
+- `public/.well-known/assetlinks.json`의 지문은 휴대전화에 설치된 앱의 서명과 같아야 합니다. Play가 다시 서명하므로 Play Console의 **앱 서명 키 인증서** SHA-256도 `sha256_cert_fingerprints`에 더하고 웹을 배포합니다.
+- 스토어에 적는 주소: 개인정보 처리방침 `/privacy`, 계정 삭제 `/delete-account`, 이용약관 `/terms`(`src/documents.tsx`).
 
 ## 알아 둘 것
 

@@ -18,7 +18,13 @@ const articles: { title: string; body: ReactNode }[] = [
   { title: '1. 개인정보의 처리 목적 및 항목', body: <>
     <p>운영팀은 서비스 제공에 필요한 최소한의 개인정보를 처리합니다.</p>
     <Table head={['구분', '처리 목적', '처리 항목']} rows={[
-      ['회원가입 및 로그인', '이용자 식별, 계정 관리, 로그인 유지', '회원 식별자, 이메일 주소, 이름 또는 닉네임'],
+      ['회원가입 및 로그인', '이용자 식별, 계정 관리, 로그인 유지', '회원 식별자, 이메일 주소, 이름 또는 닉네임, 비밀번호(암호화), 카카오 회원번호(카카오로 로그인할 때)'],
+      ['운동 자세 측정', '좌우 균형 분석, 측정 기록 제공', '운동 종목, 측정 결과. 측정용 영상은 이용자의 기기에서 분석하고 서버로 보내지 않습니다.'],
+      ['통증 기록(선택)', '측정 결과와 함께 보기, 트레이너 상담', '통증 부위, 정도, 시점'],
+      ['피드백 채팅', '트레이너의 자세 피드백', '메시지, 이용자가 보낸 운동 영상, 첨부한 측정 결과'],
+      ['영상통화', '회원과 트레이너의 실시간 코칭', '통화 요청 내용, 통화 시각과 시간. 영상과 음성은 통화 중에만 쓰고 녹화하거나 저장하지 않습니다.'],
+      ['크레딧, 리뷰, 신고', '크레딧 관리, 서비스 품질 관리, 신고 처리', '크레딧 충전·사용 이력, 별점과 리뷰, 신고 사유와 신고된 대화'],
+      ['트레이너 프로필', '회원에게 트레이너 소개', '프로필 사진, 소개, 자격, 전문 종목, 가격'],
       ['트레이너 등록 신청', '신청자 확인, 자격·경력 심사, 신청 결과 안내', '이름, 전화번호, 보유 자격증 및 지도 경력, 증빙 자료'],
       ['서비스 버그 제보', '오류 확인·수정 및 제보자 문의 응대', '버그 제목, 발생 화면 또는 기능, 오류 내용 및 재현 방법'],
       ['선택적으로 제출하는 제보 정보', '오류 재현 및 처리 결과 안내', '발생 일시, 사용 환경, 스크린샷·영상 링크, 답변받을 이메일'],
@@ -32,16 +38,21 @@ const articles: { title: string; body: ReactNode }[] = [
     <p>운영팀은 다음 기간 동안 개인정보를 보관하며, 기간이 종료되거나 처리 목적이 달성되면 지체 없이 파기합니다.</p>
     <Table head={['구분', '보유 기간']} rows={[
       ['회원가입 및 로그인 정보', '회원 탈퇴 시까지'],
+      ['측정 결과, 통증 기록, 채팅, 영상, 통화 기록, 리뷰', '회원 탈퇴 시까지'],
+      ['신고 처리 정보', '신고 처리가 끝날 때까지(탈퇴한 경우 최대 90일)'],
+      ['이용이 정지된 계정의 재가입 제한 정보', '남은 정지 기간(기한이 없으면 1년)'],
       ['트레이너 등록 신청 정보 및 증빙 자료', '등록 심사 종료 후 90일'],
       ['버그 제보 및 문의에 포함된 개인정보', '처리 완료 후 90일'],
     ]}/>
     <p>관계 법령에 따라 보관해야 하는 정보가 있는 경우에는 해당 법령에서 정한 기간 동안 필요한 정보만 분리하여 보관합니다.</p></> },
   { title: '4. 개인정보의 제3자 제공', body: <>
     <p>운영팀은 이용자의 개인정보를 적법한 근거 없이 제3자에게 제공하지 않습니다.</p>
+    <p>회원이 트레이너에게 채팅이나 통화를 요청하면 이름, 메시지, 보낸 영상, 첨부한 측정 결과와 통증 기록이 해당 트레이너에게 보입니다. 트레이너의 프로필과 받은 리뷰는 회원에게 보입니다.</p>
     <p>트레이너 등 다른 이용자에게 개인정보를 제공하는 기능을 운영하는 경우에는 제공받는 자, 제공 목적, 제공 항목 및 보유 기간을 안내하고, 동의 등 필요한 법적 근거를 갖춘 후 제공합니다.</p></> },
   // 공개 전에 Google 등 외부 업체의 위탁 관계와 국외 이전 내용을 확인해 여기에 더해야 해요.
   { title: '5. 개인정보 처리 위탁 및 국외 이전', body: <>
     <p>트레이너 등록 신청과 버그 제보 접수에는 Google Forms를 사용하며, 제출된 응답과 증빙 파일은 Google Forms 및 연결된 Google Drive를 통해 처리됩니다.</p>
+    <p>카카오 로그인에는 카카오, 인증번호 메일 발송에는 Google Gmail, 서비스 접속 경로 보호에는 Cloudflare를 사용합니다.</p>
     <p>증빙 파일 업로드에는 Google 로그인이 필요하며, 제출 화면에 Google 계정과 관련된 정보의 기록 여부가 표시됩니다.</p></> },
   { title: '6. 개인정보의 파기 절차 및 방법', body: <>
     <p>운영팀은 보유 기간이 끝나거나 처리 목적이 달성된 개인정보를 확인한 후 파기합니다.</p>
@@ -49,7 +60,7 @@ const articles: { title: string; body: ReactNode }[] = [
     <p>법령에 따라 보관하는 정보는 다른 개인정보와 분리하고, 해당 보관 목적에 한하여 처리합니다.</p></> },
   { title: '7. 이용자와 법정대리인의 권리 및 행사 방법', body: <>
     <p>이용자와 법정대리인은 관계 법령에 따라 개인정보의 열람, 정정·삭제, 처리 정지 및 동의 철회를 요청할 수 있습니다.</p>
-    <p>요청은 <Mail/>으로 접수할 수 있습니다. 운영팀은 본인 또는 정당한 대리인인지 확인한 후 관계 법령에 따라 처리하고 결과를 안내합니다.</p>
+    <p>회원 탈퇴는 로그인한 뒤 마이페이지나 프로필의 ‘회원 탈퇴’에서 직접 할 수 있습니다. 그 밖의 요청은 <Mail/>으로 접수할 수 있습니다. 운영팀은 본인 또는 정당한 대리인인지 확인한 후 관계 법령에 따라 처리하고 결과를 안내합니다.</p>
     <p>법령에 따라 요청이 제한되는 경우에는 그 사유를 안내합니다. 회원 탈퇴 또는 필수 정보의 처리 정지를 요청하면 해당 정보가 필요한 서비스 이용이 종료되거나 제한될 수 있습니다.</p></> },
   { title: '8. 개인정보의 안전성 확보 조치', body: <>
     <p>운영팀은 개인정보를 안전하게 처리하기 위해 업무에 필요한 담당자에게만 접근 권한을 부여하고, 계정과 공유 권한을 관리합니다.</p>
@@ -79,21 +90,19 @@ function DocumentDialog({ title, close, children }: { title: string; close: () =
 }
 
 const Article = ({ title, children }: { title: string; children: ReactNode }) => <section className="mt-8 grid gap-3 first:mt-0"><h3 className="text-[17px] font-extrabold tracking-[-.02em]">{title}</h3>{children}</section>
-export function PrivacyDialog({ close }: { close: () => void }) {
-  return <DocumentDialog title="FormMate 개인정보처리방침" close={close}>
-    <p>세종대 폼메이트 개발팀(이하 “운영팀”)은 FormMate 이용자의 개인정보를 보호하고 관련 문의를 처리하기 위해 다음과 같이 개인정보처리방침을 공개합니다.</p>
-    {articles.map(a => <Article key={a.title} title={a.title}>{a.body}</Article>)}
-  </DocumentDialog>
+export function PrivacyText() {
+  return <><p>세종대 폼메이트 개발팀(이하 “운영팀”)은 FormMate 이용자의 개인정보를 보호하고 관련 문의를 처리하기 위해 다음과 같이 개인정보처리방침을 공개합니다.</p>
+    {articles.map(a => <Article key={a.title} title={a.title}>{a.body}</Article>)}</>
 }
+export const PrivacyDialog = ({ close }: { close: () => void }) => <DocumentDialog title="FormMate 개인정보처리방침" close={close}><PrivacyText/></DocumentDialog>
 
 const withMail = (text: string) => text.split(EMAIL).map((part, i) => <Fragment key={i}>{i > 0 && <Mail/>}{part}</Fragment>)
-export function TermsDialog({ close }: { close: () => void }) {
-  return <DocumentDialog title="FormMate 서비스 이용약관" close={close}>
-    {terms.map(a => <Article key={a.title} title={a.title}>{a.body.map((b, i) => typeof b === 'string' ? <p key={i}>{withMail(b)}</p>
+export function TermsText() {
+  return <>{terms.map(a => <Article key={a.title} title={a.title}>{a.body.map((b, i) => typeof b === 'string' ? <p key={i}>{withMail(b)}</p>
       : /^1\. /.test(b[0]) ? <ol key={i} className="grid list-decimal gap-2 pl-5">{b.map(x => <li key={x}>{x.replace(/^\d+\. /, '')}</li>)}</ol>
-      : <ul key={i} className="grid list-disc gap-1.5 pl-5">{b.map(x => <li key={x}>{withMail(x)}</li>)}</ul>)}</Article>)}
-  </DocumentDialog>
+      : <ul key={i} className="grid list-disc gap-1.5 pl-5">{b.map(x => <li key={x}>{withMail(x)}</li>)}</ul>)}</Article>)}</>
 }
+export const TermsDialog = ({ close }: { close: () => void }) => <DocumentDialog title="FormMate 서비스 이용약관" close={close}><TermsText/></DocumentDialog>
 
 /** 로그인과 회원가입 버튼 위에 놓는 필수 동의 */
 export function Consent({ agreed, change }: { agreed: boolean; change: (agreed: boolean) => void }) {

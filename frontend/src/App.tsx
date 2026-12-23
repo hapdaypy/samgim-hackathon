@@ -22,6 +22,7 @@ import type { ReportTarget } from './admin-model'
 import { MediaPanel, sideColor, timeLabel, usePlayback } from './player'
 import { useServerStore } from './server/store'
 import { isApp } from './native'
+import { AccountMenu, Withdraw } from './account'
 import { LiveVideo, useLiveCall } from './server/call-screen'
 import { useAttached } from './use-attached'
 import { errorText, useAction } from './use-action'
@@ -30,9 +31,9 @@ const measurementTitle = '불균형 측정'
 const nav = [{ id: 'home', label: '홈', icon: 'home' }, { id: 'analysis', label: measurementTitle, icon: 'scan' }, { id: 'trainers', label: '실시간 영상코칭', icon: 'video' }, { id: 'chat', label: '피드백 채팅', icon: 'chat' }, { id: 'profile', label: '마이페이지', icon: 'user' }] as const
 const trainerNav = [{ id: 'studio', label: '요청함', icon: 'inbox' }, { id: 'replies', label: '채팅', icon: 'chat' }, { id: 'calls', label: '영상통화', icon: 'video' }, { id: 'earnings', label: '크레딧', icon: 'coin' }, { id: 'settings', label: '프로필', icon: 'user' }] as const
 const waitingNav = [{ id: 'studio', label: '승인 상태', icon: 'clock' }, { id: 'settings', label: '프로필', icon: 'user' }] as const
-type Page = AdminPage | typeof nav[number]['id'] | typeof trainerNav[number]['id'] | 'result' | 'trainer' | 'matching' | 'call' | 'summary' | 'studio' | 'auth' | 'admin'
+type Page = AdminPage | typeof nav[number]['id'] | typeof trainerNav[number]['id'] | 'result' | 'trainer' | 'matching' | 'call' | 'summary' | 'studio' | 'auth' | 'admin' | 'withdraw'
 type Go = (page: Page) => void
-const pageIds: string[] = [...nav.map(x => x.id), ...trainerNav.map(x => x.id), 'result', 'trainer', 'matching', 'call', 'summary', 'studio', 'auth', 'admin', ...adminNav.map(x => x.id)]
+const pageIds: string[] = [...nav.map(x => x.id), ...trainerNav.map(x => x.id), 'result', 'trainer', 'matching', 'call', 'summary', 'studio', 'auth', 'admin', 'withdraw', ...adminNav.map(x => x.id)]
 const currentPage = () => { const hash = window.location.hash.slice(1); return (pageIds.includes(hash) ? hash : 'home') as Page }
 const exercises = Object.keys(exerciseNames) as Exercise[]
 const sports = exercises.map(e => exerciseNames[e])
@@ -948,7 +949,7 @@ function TrainerSettings({coach,save,online,toggle,sound,setSound}: {coach:numbe
 }
 
 // 로그인해야 열리는 회원 화면. 홈은 로그인하지 않아도 열려요.
-const memberOnly:Page[] = ['analysis','trainers','trainer','chat','matching','call','summary','profile']
+const memberOnly:Page[] = ['analysis','trainers','trainer','chat','matching','call','summary','profile','withdraw']
 function Waiting({text,error,retry}: {text:string;error?:string;retry?:()=>void}) {
   return <div className={`${section} grid justify-items-center gap-4 p-12 text-center`}>{error?<><p role="alert" className="text-[15px] font-semibold text-[#b92531]">{error}</p><Button onClick={retry}>다시 불러오기</Button></>:<p role="status" className="text-[15px] text-muted">{text}</p>}</div>
 }
@@ -963,7 +964,7 @@ export default function App() {
   // 승인받기 전의 트레이너는 승인 안내와 프로필 설정만 볼 수 있어요.
   const approval=trainer!==undefined&&!approved(coaches[trainer])?coaches[trainer].approval:undefined
   // 관리자가 아닌 사람이 관리자 주소로 오면 관리자 로그인만 보여요.
-  const page:Page=!admin&&(route==='admin'||adminNav.some(n=>n.id===route))?'admin':approval?(route==='auth'||route==='settings'?route:'studio'):admin?(route==='auth'||adminNav.some(n=>n.id===route)?route:'admin-reports'):trainer===undefined?(route==='matching'||route==='call'?(call?'call':matching?'matching':'trainers'):route):route==='auth'||trainerNav.some(n=>n.id===route)?route:route==='call'?(call?'call':'calls'):'studio'
+  const page:Page=!admin&&(route==='admin'||adminNav.some(n=>n.id===route))?'admin':approval?(route==='auth'||route==='settings'||route==='withdraw'?route:'studio'):admin?(route==='auth'||adminNav.some(n=>n.id===route)?route:'admin-reports'):trainer===undefined?(route==='matching'||route==='call'?(call?'call':matching?'matching':'trainers'):route):route==='auth'||route==='withdraw'||trainerNav.some(n=>n.id===route)?route:route==='call'?(call?'call':'calls'):'studio'
   const fresh=requests.filter(q=>q.status==='NEW')
   const alarm=page==='call'?undefined:fresh.find(q=>q.key===store.ringing)
   const readyCall=member&&page!=='call'?myCalls.find(c=>c.status==='TRAINER_READY'):undefined
@@ -972,7 +973,7 @@ export default function App() {
   const [reporting,setReporting]=useState<ReportTarget>()
   // 충전 창. 숫자는 요청하다가 모자란 크레딧이고, 그냥 열면 0이에요.
   const [charging,setCharging]=useState<number>()
-  const [notices,setNotices]=useState(false),[loadError,setLoadError]=useState('')
+  const [notices,setNotices]=useState(false),[loadError,setLoadError]=useState(''),[left,setLeft]=useState(false)
   const showError=(error:unknown)=>setLoadError(errorText(error))
   const calling=useAction(setLoadError), answeringRequest=useAction(setLoadError), switching=useAction(setLoadError)
   // 로그인 안내에서 로그인하면 원래 가려던 화면으로 가요.
@@ -1045,7 +1046,7 @@ export default function App() {
   const trainerActions:TrainerActions={answer:store.sendAnswer,proposeClose:store.proposeClose,load:store.loadThread,reloadVideo:store.reloadVideo}
   const memberCalls=<MemberCalls calls={myCalls.filter(c=>['WAITING','TRAINER_READY','DECLINED','EXPIRED'].includes(c.status))} busy={calling.pending} start={startCall} cancel={c=>void calling.run(()=>store.cancelCall(c))} chat={id=>openChat(id)}/>
   const menu:readonly {id:Page;label:string;icon:IconName}[]=admin?adminNav:approval?waitingNav:trainer===undefined?nav:trainerNav, badge:Partial<Record<Page,number>>=admin?{'admin-reports':admin.counts?.openReports,'admin-trainers':admin.counts?.pendingTrainers}:trainer===undefined?{}:{studio:fresh.length,replies:store.trainerThreads.filter(needsReply).length}
-  const activeNav = admin?page:trainer!==undefined?(page==='call'?'calls':page):page==='result'?'analysis':(['trainer','matching','call','summary'].includes(page)?'trainers':(['auth','studio','replies','calls','earnings','settings'].includes(page)?'profile':page))
+  const activeNav = admin?page:trainer!==undefined?(page==='call'?'calls':page==='withdraw'?'settings':page):page==='result'?'analysis':(['trainer','matching','call','summary'].includes(page)?'trainers':(['auth','studio','replies','calls','earnings','settings','withdraw'].includes(page)?'profile':page))
   function links(mobile=false){return menu.map(n=><a aria-current={n.id===activeNav?'page':undefined} key={n.id} href={`#${n.id}`} onClick={()=>{setNotices(false);if(n.id==='chat')setActive(null);if(n.id==='replies')setWorking(null)}} className={mobile?`flex min-h-[61px] min-w-0 flex-auto flex-col items-center justify-center gap-1 text-center text-[11px] font-bold tracking-[-.03em] whitespace-nowrap ${n.id===activeNav?'text-brand-dark':'text-muted'}`:`relative flex h-full min-h-11 items-center whitespace-nowrap px-3 text-[15px] font-bold transition hover:text-brand-dark lg:px-4 ${n.id===activeNav?'text-brand-dark after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-t-sm after:bg-brand lg:after:inset-x-4':'text-muted'}`}>{mobile&&<span className={`grid place-items-center rounded-full app:h-7 app:w-13 app:transition-colors ${n.id===activeNav?'app:bg-[#e3eaff]':''}`}><Icon name={n.icon} size={20}/></span>}<span className="flex items-center gap-1.5">{n.label}{!!badge[n.id]&&<span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#d92f3c] px-1.5 text-xs font-bold text-white tabular-nums">{badge[n.id]}</span>}</span></a>)}
   return <CreditContext.Provider value={store.wallet&&{balance:store.wallet.balance,open:setCharging}}><ReportContext.Provider value={store.support&&setReporting}><div className="flex min-h-screen flex-col">
     {reporting&&store.support&&<ReportDialog target={reporting} close={()=>setReporting(undefined)} submit={store.support.sendReport}/>}
@@ -1063,6 +1064,7 @@ export default function App() {
     </div></header>
     <main ref={main} tabIndex={-1} className={`mx-auto w-full max-w-[1264px] flex-1 px-4 pt-5 outline-none sm:px-8 sm:pt-7 ${isApp?'pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-10':'pb-10'}`}>
       {loadError&&<div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#ffecef] py-2 pr-2 pl-4 text-[15px] font-semibold text-[#b92531]">{loadError}<Button kind="ghost" onClick={()=>setLoadError('')}>닫기</Button></div>}
+      {left&&!user&&<div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#e8f8f2] py-2 pr-2 pl-4 text-[15px] font-semibold text-[#087657]">탈퇴했어요. 그동안 이용해 주셔서 고마워요.<Button kind="ghost" onClick={()=>setLeft(false)}>닫기</Button></div>}
       {store.warning&&<div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#fff3dc] py-2 pr-2 pl-4 text-[15px] text-[#704600]"><p className="min-w-0 flex-1 break-words"><strong>관리자의 경고를 받았어요.</strong> {store.warning}</p><Button kind="ghost" onClick={store.dismissWarning}>확인했어요</Button></div>}
       {[store.reportsError,store.callsError,page==='home'?store.trainersError:''].filter(Boolean).map(text=><p key={text} role="alert" className="mb-4 text-[15px] font-semibold text-[#b92531]">{text}</p>)}
       {store.restoring&&page!=='home'?<Waiting text="로그인 확인 중이에요."/>
@@ -1079,6 +1081,8 @@ export default function App() {
       {page==='summary'&&<Summary save={store.reviewCall} entry={store.lastCall} go={go} chat={id=>openChat(id)}/>}
       {page==='chat'&&<Chat threads={store.myThreads} error={store.chatError} active={active} select={setActive} actions={chatActions} start={id=>openChat(id)} discard={t=>{store.discardDraft(t);setActive(null)}} open={show} openById={open}/>}
       {page==='profile'&&<Profile saveReview={store.reviewCall} reports={reports} history={store.history} open={open} go={go} user={user} signOut={signOut}>{store.wallet&&<CreditHistory wallet={store.wallet}/>}{memberCalls}</Profile>}
+      {page==='profile'&&user&&<AccountMenu withdraw={()=>go('withdraw')}/>}
+      {page==='withdraw'&&store.account&&<Withdraw account={store.account} role={trainer===undefined?'MEMBER':'TRAINER'} store={store} back={()=>go(trainer===undefined?'profile':'settings')} done={()=>{returnTo.current=undefined;setLeft(true);go('home')}}/>}
       {page==='auth'&&<Auth store={store} notice={store.notice} back={returnTo.current} enter={entered} signOut={signOut}/>}
       {page==='admin'&&<AdminLogin store={store} enter={entered}/>}
       {admin&&page==='admin-reports'&&<AdminReports admin={admin}/>}
@@ -1091,6 +1095,7 @@ export default function App() {
       {trainer!==undefined&&page==='calls'&&<TrainerCalls pending={answeringRequest.pending} error={switching.error} busy={busy} online={online} toggle={()=>setOnline(!online)} requests={requests} accept={q=>answer(q,true)} decline={q=>answer(q,false)} history={store.trainerHistory}/>}
       {trainer!==undefined&&page==='earnings'&&(store.earnings?<EarningsPage earnings={store.earnings}/>:<Waiting text="크레딧을 불러오는 중이에요."/>)}
       {trainer!==undefined&&page==='settings'&&<TrainerSettings key={trainer} coach={trainer} save={store.saveProfile} online={online} toggle={()=>setOnline(!online)} sound={sound} setSound={setSound}/>}
+      {trainer!==undefined&&page==='settings'&&<AccountMenu withdraw={()=>go('withdraw')}/>}
       </>}
     </main>
     {!isApp&&<Footer services={menu.filter(m=>m.id!=='home')} support={!admin}/>}

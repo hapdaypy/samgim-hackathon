@@ -3,8 +3,8 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 import { App } from '@capacitor/app'
 
 export const isApp = Capacitor.isNativePlatform()
-/** 카카오 로그인 뒤 브라우저에서 앱으로 돌아오는 주소. AndroidManifest.xml의 intent-filter와 같아야 해요. */
-export const APP_KAKAO_URL = 'formmate://auth/kakao'
+/** 카카오 로그인 뒤 브라우저에서 앱으로 돌아오는 주소의 경로. AndroidManifest.xml의 intent-filter와 같아야 해요. 이 주소는 public/.well-known/assetlinks.json으로 확인된 우리 앱만 열 수 있어요. */
+export const APP_KAKAO_PATH = '/auth/kakao/app'
 
 /** Keystore로 암호화해서 저장하는 값 하나(android의 SessionVaultPlugin). */
 const vault = registerPlugin<{ get(): Promise<{ value: string | null }>; set(options: { value: string }): Promise<void>; clear(): Promise<void> }>('SessionVault')
@@ -31,6 +31,7 @@ export async function startApp() {
   })
   // 웹에서 카카오가 /auth/kakao로 돌아온 것과 똑같이 이어가요.
   await App.addListener('appUrlOpen', ({ url }) => {
-    if (url.startsWith(`${APP_KAKAO_URL}?`)) window.location.replace(`/auth/kakao${url.slice(APP_KAKAO_URL.length)}`)
+    const { protocol, pathname, search } = new URL(url)
+    if (protocol === 'https:' && pathname === APP_KAKAO_PATH) window.location.replace(`/auth/kakao${search}`)
   })
 }

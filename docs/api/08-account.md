@@ -408,8 +408,9 @@
 - [ ] 메일 발송 서비스를 정하고 발신 도메인에 SPF·DKIM을 설정한다.
 - [ ] 비밀번호가 공개된 데모 계정(`V2__demo_accounts.sql`)을 운영 DB에서 지운다.
 - [ ] 이용약관과 개인정보 처리방침을 준비한다. 통증 기록은 건강 정보라 별도 동의가 필요한지 확인한다.
-- [x] 앱은 웹뷰(Capacitor)로 만든다. 카카오 로그인은 휴대전화 브라우저에서 하고, 웹의 `/auth/kakao`가 `formmate://auth/kakao`로 인가 코드를 앱에 넘긴다. 그래서 `/auth/kakao` API는 그대로 쓴다.
-- [ ] 앱을 스토어에 올리기 전에 `formmate://` 대신 App Links(https)로 바꾼다. 다른 앱도 같은 스킴을 등록해 코드를 가로챌 수 있다.
+- [x] 앱은 웹뷰(Capacitor)로 만든다. 카카오 로그인은 휴대전화 브라우저에서 하고, 웹의 `/auth/kakao`가 앱 링크 `https://(웹 주소)/auth/kakao/app`으로 인가 코드를 앱에 넘긴다. 그래서 `/auth/kakao` API는 그대로 쓴다.
+- [x] 앱으로 돌아오는 주소는 App Links(https)이고, 받을 앱의 이름을 정해서 연다. 다른 앱이 코드를 가로채지 못한다.
+- [ ] Play Console의 앱 서명 키 지문을 `frontend/public/.well-known/assetlinks.json`에 더한다.
 - [ ] iOS 심사에서 카카오 로그인과 함께 Apple 로그인 같은 대안을 요구하는지 확인한다. 이번 범위에는 넣지 않는다.
 
 ## 넣지 않는 것

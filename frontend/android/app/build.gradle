@@ -7,6 +7,11 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// 스토어용 서명. 키와 비밀번호는 저장소 밖에 두고 FORMMATE_SIGNING으로 파일 위치를 알려준다(frontend/README.md).
+def signingFile = System.getenv('FORMMATE_SIGNING')
+def signingProps = new Properties()
+if (signingFile) file(signingFile).withInputStream { signingProps.load(it) }
+
 android {
     namespace = "kr.co.finel.samgim"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -22,8 +27,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (signingFile) {
+                storeFile file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (signingFile) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

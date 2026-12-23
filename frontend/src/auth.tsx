@@ -33,7 +33,7 @@ function Agreements({ agreed, change }: { agreed: boolean; change: (agreed: bool
 }
 
 /** 이메일로 인증번호를 보내고 확인해요. fixed가 있으면 그 이메일만 확인해요. */
-function EmailCheck({ store, purpose, first = '', fixed, verified }: { store: SessionStore; purpose: CodePurpose; first?: string; fixed?: string; verified: (email: string, result: VerifiedEmail) => Promise<void> | void }) {
+export function EmailCheck({ store, purpose, first = '', fixed, submit, verified }: { store: Pick<SessionStore, 'sendCode' | 'verifyCode'>; purpose: CodePurpose; first?: string; fixed?: string; submit?: string; verified: (email: string, result: VerifiedEmail) => Promise<void> | void }) {
   const [email, setEmail] = useState(fixed ?? first), [sent, setSent] = useState(''), [code, setCode] = useState(''), [wait, setWait] = useState(0)
   const { pending, error, run } = useAction()
   useEffect(() => { if (!wait) return; const timer = window.setTimeout(() => setWait(wait - 1), 1000); return () => window.clearTimeout(timer) }, [wait])
@@ -46,7 +46,7 @@ function EmailCheck({ store, purpose, first = '', fixed, verified }: { store: Se
     <p role="status" className="text-[15px] text-muted"><strong className="break-all text-ink">{sent}</strong>로 인증번호를 보냈어요. 5분 안에 적어 주세요. 메일이 없으면 스팸함도 확인해 주세요.</p>
     <label className={label}>인증번호<input required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} title="숫자 6자리" placeholder="숫자 6자리" className={`${input} text-lg tracking-[.2em] tabular-nums`} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label>
     <Problem text={error}/>
-    <div className="grid gap-1"><Button type="submit" disabled={pending || code.length !== 6}>확인</Button><div className="grid justify-items-center gap-1"><Button kind="ghost" disabled={pending || wait > 0} onClick={send}>{wait > 0 ? `다시 보내기 (${wait}초)` : '다시 보내기'}</Button>{!fixed && <Button kind="ghost" onClick={() => setSent('')}>이메일 바꾸기</Button>}</div></div></form>
+    <div className="grid gap-1"><Button type="submit" kind={purpose === 'WITHDRAW' ? 'danger' : 'primary'} disabled={pending || code.length !== 6}>{submit ?? '확인'}</Button><div className="grid justify-items-center gap-1"><Button kind="ghost" disabled={pending || wait > 0} onClick={send}>{wait > 0 ? `다시 보내기 (${wait}초)` : '다시 보내기'}</Button>{!fixed && <Button kind="ghost" onClick={() => setSent('')}>이메일 바꾸기</Button>}</div></div></form>
 }
 
 function SignUp({ store, role, setRole, enter, login, reset, kakao }: { store: SessionStore; role: SignRole; setRole: (role: SignRole) => void; enter: Enter; login: (email: string) => void; reset: (email: string) => void; kakao: () => void }) {
