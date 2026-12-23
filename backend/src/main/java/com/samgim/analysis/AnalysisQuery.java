@@ -8,17 +8,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.samgim.common.Cursors;
 import com.samgim.common.Exercise;
+import com.samgim.common.TimeIdCursor;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
 import static com.samgim.analysis.AnalysisInput.invalid;
 
-record AnalysisQuery(Exercise exercise, Instant from, Instant until, Position position) {
+record AnalysisQuery(Exercise exercise, Instant from, Instant until, TimeIdCursor position) {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final Instant EARLIEST_CURSOR = Instant.parse("0000-01-01T00:00:00Z");
-    private static final Instant LATEST_CURSOR = Instant.parse("+10000-01-01T00:00:00Z");
 
     static AnalysisQuery parse(String exercise, String from, String to, String cursor) {
         if ((from == null) != (to == null)) {
@@ -38,7 +36,9 @@ record AnalysisQuery(Exercise exercise, Instant from, Instant until, Position po
             start = first.atStartOfDay(SEOUL).toInstant();
             end = last.plusDays(1).atStartOfDay(SEOUL).toInstant();
         }
-        return new AnalysisQuery(parseExercise(exercise), start, end, cursor == null ? null : Position.decode(cursor));
+        var parsedExercise = parseExercise(exercise);
+        var position = cursor == null ? null : TimeIdCursor.decode(cursor);
+        return new AnalysisQuery(parsedExercise, start, end, position);
     }
 
     Specification<Analysis> forUser(long userId) {
@@ -54,8 +54,8 @@ record AnalysisQuery(Exercise exercise, Instant from, Instant until, Position po
             }
             if (position != null) {
                 conditions.add(builder.or(
-                        builder.lessThan(root.get("createdAt"), position.createdAt()),
-                        builder.and(builder.equal(root.get("createdAt"), position.createdAt()),
+                        builder.lessThan(root.get("createdAt"), position.time()),
+                        builder.and(builder.equal(root.get("createdAt"), position.time()),
                                 builder.lessThan(root.get("id"), position.id()))));
             }
             return builder.and(conditions.toArray(Predicate[]::new));
@@ -82,34 +82,5 @@ record AnalysisQuery(Exercise exercise, Instant from, Instant until, Position po
             throw invalid(field, "날짜는 YYYY-MM-DD 형식의 유효한 날짜여야 합니다.");
         }
         throw invalid(field, "날짜는 YYYY-MM-DD 형식의 유효한 날짜여야 합니다.");
-    }
-
-    record Position(Instant createdAt, long id) {
-        String encode() {
-            return Cursors.encode(sortValue());
-        }
-
-        static Position decode(String cursor) {
-            String value = Cursors.decode(cursor);
-            String[] parts = value.split(",", -1);
-            if (parts.length == 2) {
-                try {
-                    var position = new Position(Instant.parse(parts[0]), Long.parseLong(parts[1]));
-                    if (position.id > 0 && position.sortValue().equals(value)
-                            && position.createdAt.getNano() % 1000 == 0
-                            && !position.createdAt.isBefore(EARLIEST_CURSOR)
-                            && position.createdAt.isBefore(LATEST_CURSOR)) {
-                        return position;
-                    }
-                } catch (DateTimeException | NumberFormatException exception) {
-                    throw invalid("cursor", "커서 형식이 올바르지 않습니다.");
-                }
-            }
-            throw invalid("cursor", "커서 형식이 올바르지 않습니다.");
-        }
-
-        private String sortValue() {
-            return createdAt + "," + id;
-        }
     }
 }

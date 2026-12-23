@@ -46,8 +46,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,7 +59,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
 @Import(StageZeroIntegrationTest.TestController.class)
 class StageZeroIntegrationTest {
     private static final String PREFIX = "/api/v1";
@@ -69,8 +66,12 @@ class StageZeroIntegrationTest {
     private static final String ALLOWED_ORIGIN = "http://localhost:3000";
     private static final String JWT_SECRET = UUID.randomUUID().toString();
 
-    @Container
+    // 캐시된 컨텍스트의 스케줄러가 계속 쓰므로 클래스가 끝나도 멈추지 않는다. 종료할 때 Testcontainers가 정리한다.
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.start();
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {

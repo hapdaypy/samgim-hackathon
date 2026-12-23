@@ -5,12 +5,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 
-import com.samgim.common.ApiException;
 import com.samgim.common.CursorPage;
 import com.samgim.common.Cursors;
+import com.samgim.common.NotFound;
 import com.samgim.common.Role;
+import com.samgim.common.TimeIdCursor;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,14 +26,17 @@ class AnalysisService {
     private final ImbalanceEvaluator evaluator;
     private final FeedbackService feedback;
     private final TransactionTemplate transaction;
+    private final List<AnalysisShareChecker> shares;
 
     AnalysisService(AnalysisRepository analyses, AnalysisMeasurementRepository measurements,
-                    ImbalanceEvaluator evaluator, FeedbackService feedback, TransactionTemplate transaction) {
+                    ImbalanceEvaluator evaluator, FeedbackService feedback, TransactionTemplate transaction,
+                    List<AnalysisShareChecker> shares) {
         this.analyses = analyses;
         this.measurements = measurements;
         this.evaluator = evaluator;
         this.feedback = feedback;
         this.transaction = transaction;
+        this.shares = shares;
     }
 
     AnalysisResponse create(long userId, AnalysisRequest request) {
@@ -82,26 +85,24 @@ class AnalysisService {
             return analysis.item(issues);
         }).toList();
         var last = page.getLast();
-        String next = hasMore ? new AnalysisQuery.Position(last.createdAt(), last.id()).encode() : null;
+        String next = hasMore ? new TimeIdCursor(last.createdAt(), last.id()).encode() : null;
         return new CursorPage<>(items, next);
     }
 
     @Transactional(readOnly = true)
     AnalysisResponse detail(long userId, Role role, long analysisId) {
-        if (role != Role.MEMBER) {
-            throw notFound();
+        if (role == Role.TRAINER && shares.stream().noneMatch(share -> share.isSharedWith(analysisId, userId))) {
+            throw NotFound.create();
         }
-        var analysis = analyses.findByIdAndUserId(analysisId, userId).orElseThrow(AnalysisService::notFound);
+        var found = role == Role.TRAINER
+                ? analyses.findById(analysisId) : analyses.findByIdAndUserId(analysisId, userId);
+        var analysis = found.orElseThrow(NotFound::create);
         var keys = ExerciseProtocol.forExercise(analysis.exercise()).keys();
         var ordered = measurements.findByAnalysisId(analysisId).stream()
                 .sorted(Comparator.comparingInt(measurement -> keys.indexOf(measurement.key())))
                 .map(AnalysisMeasurement::response)
                 .toList();
         return analysis.detail(ordered);
-    }
-
-    private static ApiException notFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "요청한 대상을 찾을 수 없습니다.");
     }
 
     private record Evaluated(AnalysisRequest.Measurement measurement, ImbalanceEvaluator.Result result) {

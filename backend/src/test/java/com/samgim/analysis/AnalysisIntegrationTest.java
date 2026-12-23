@@ -34,8 +34,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -52,7 +50,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
 @Import(AnalysisIntegrationTest.FeedbackTestConfiguration.class)
 class AnalysisIntegrationTest {
     private static final String PREFIX = "/api/v1";
@@ -64,8 +61,12 @@ class AnalysisIntegrationTest {
     private static final String TEMPLATE_SUMMARY = "골반 기울기와 골반 쏠림에서 오른쪽으로 약간 치우침이 보였어요.";
     private static final String TEMPLATE_TIP = "거울이나 영상으로 좌우 높이를 확인하며 천천히 움직여 보세요.";
 
-    @Container
+    // 캐시된 컨텍스트의 스케줄러가 계속 쓰므로 클래스가 끝나도 멈추지 않는다. 종료할 때 Testcontainers가 정리한다.
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.start();
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {

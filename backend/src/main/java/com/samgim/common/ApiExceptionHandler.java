@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.validation.ConstraintViolationException;
+import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -21,7 +22,11 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestValueException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -82,6 +87,22 @@ public class ApiExceptionHandler {
         return invalidInput(List.of());
     }
 
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ErrorResponse> handleTooLargeUpload() {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                .body(new ErrorResponse("FILE_TOO_LARGE", "파일 용량이 제한을 넘었습니다."));
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    ResponseEntity<ErrorResponse> handleMissingPart(MissingServletRequestPartException exception) {
+        return invalidInput(List.of(new ErrorResponse.FieldError(exception.getRequestPartName(), "필수 항목입니다.")));
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<ErrorResponse> handleInvalidMultipart() {
+        return invalidInput(List.of());
+    }
+
     @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
     ResponseEntity<ErrorResponse> handleNotFound() {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -103,9 +124,26 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> handleUnexpected(Exception exception) {
+        if (isClientDisconnect(exception)) {
+            log.debug("클라이언트가 연결을 끊었습니다.", exception);
+            return null;
+        }
         log.error("Unhandled API exception", exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("INTERNAL_ERROR", "서버 오류가 발생했습니다."));
+    }
+
+    /**
+     * JSON 변환 예외 등에 감싸여 오므로 원인을 따라간다. 메시지 문구로 판단하면 DB 연결 끊김 같은 서버 오류까지
+     * 숨기게 되어, 클라이언트와의 입출력에서만 나는 예외 타입만 본다.
+     */
+    private static boolean isClientDisconnect(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof AsyncRequestNotUsableException || cause instanceof ClientAbortException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<ErrorResponse.FieldError> validationErrors(List<ObjectError> errors) {
