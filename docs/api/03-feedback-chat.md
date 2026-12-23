@@ -1,8 +1,8 @@
 # API 3. 영상 피드백 채팅
 
-관련 요구사항: CHAT-01 ~ CHAT-05, CHAT-08. 새 메시지 실시간 수신(CHAT-06)은 [4번](04-call-request.md#websocket)의 WebSocket을 쓴다.
+관련 요구사항: CHAT-01 ~ CHAT-05, CHAT-08. 새 메시지 실시간 수신(CHAT-06)은 [4번](04-call-request.md#websocket)의 WebSocket을 쓴다. **이 문서의 REST API를 먼저 만들고, 실시간 이벤트(`THREAD_UPDATED`, `MESSAGE_CREATED`)는 4번에서 WebSocket을 만들 때 붙인다.** 그 전까지 프론트는 목록 API를 다시 불러온다.
 
-**요청 한 번이 대화 하나다.** 회원이 트레이너를 골라 첫 질문을 보내면 대화가 생기고, 트레이너가 정해진 횟수만큼 답변하면 끝난다. 횟수가 남았는데 끝내려면 **회원이 동의해야 한다.** 끝난 대화는 읽기만 할 수 있다.
+**요청 한 번이 대화 하나다.** 회원이 트레이너를 골라 첫 질문을 보내면 대화가 생기고, 트레이너가 정해진 횟수만큼 답변하면 끝난다. 횟수가 남았는데 트레이너가 끝내려면 **회원이 동의해야 한다.** 회원은 언제든 직접 끝낼 수 있다. 끝난 대화는 읽기만 할 수 있다.
 
 | 메서드 | 주소 | 설명 | 권한 |
 |---|---|---|---|
@@ -18,8 +18,10 @@
 | POST | `/feedback-threads/{threadId}/close-request` | 종료 제안 | 담당 트레이너 |
 | POST | `/feedback-threads/{threadId}/close-request/accept` | 종료 동의 | 요청한 회원 |
 | POST | `/feedback-threads/{threadId}/close-request/decline` | 종료 거절, 대화 계속 | 요청한 회원 |
+| POST | `/feedback-threads/{threadId}/close` | 회원이 직접 종료 | 요청한 회원 |
 
 - 통화 요청까지 합친 트레이너 요청함은 [4번](04-call-request.md#get-trainersmerequests)에 있다.
+- **대화 참여자**: 요청한 회원은 모든 상태에서, 담당 트레이너는 `REQUESTED`, `WAITING_ANSWER`, `ANSWERED`, `CLOSED`일 때다. 트레이너는 수락하기 전에도 상세와 메시지(영상 포함)를 보고 수락·거절을 정한다. `DECLINED`, `CANCELED`인 대화는 트레이너가 볼 수 없다.
 - 참여자가 아닌 사람이 부르면 존재를 숨기기 위해 404 `NOT_FOUND`를 돌려준다.
 
 ## 대화 상태 `status`
@@ -34,13 +36,14 @@
 | `CANCELED` | 취소 | 회원이 수락 전에 취소함 |
 
 ```
-첫 질문 ─ REQUESTED ─(수락)─ WAITING_ANSWER ⇄ ANSWERED ─ CLOSED
+첫 질문 ─ REQUESTED ─(수락)─ WAITING_ANSWER ⇄ ANSWERED ─(횟수 소진 / 회원 동의 / 회원 종료)─ CLOSED
              ├─(회원 취소)─ CANCELED
              └─(거절)─ DECLINED
 ```
 
 - `CLOSED`, `DECLINED`, `CANCELED`는 바뀌지 않는다.
-- 회원은 트레이너마다 진행 중인 대화를 하나만 가질 수 있다. 끝난 뒤 다시 요청하면 새 대화가 생긴다.
+- 회원은 트레이너마다 진행 중인(`REQUESTED`, `WAITING_ANSWER`, `ANSWERED`) 대화를 하나만 가질 수 있다. 끝난 뒤 다시 요청하면 새 대화가 생긴다.
+- 트레이너가 수락하고 답하지 않아도 기한은 두지 않는다. 회원이 [직접 종료](#회원이-직접-종료하기)하고 다른 트레이너나 같은 트레이너에게 새로 요청할 수 있다.
 
 ## 답변 횟수
 
@@ -52,10 +55,16 @@
 |---|---|
 | `LIMIT_REACHED` | 답변 횟수를 다 씀 |
 | `MEMBER_AGREED` | 트레이너가 종료를 제안하고 회원이 동의함 |
+| `MEMBER_ENDED` | 회원이 직접 종료함 |
 
 ## POST /videos
 
-`multipart/form-data`의 `file`로 보낸다.
+`multipart/form-data`로 보낸다.
+
+| 파트 | 조건 |
+|---|---|
+| `file` | 필수. mp4·mov·webm, 200MB 이하 |
+| `durationMs` | 필수. 1~30000 정수. 프론트가 `<video>`로 영상을 열어 잰 길이(`duration × 1000`을 반올림) |
 
 응답 201
 ```json
@@ -64,11 +73,14 @@
 
 | 상태 | code | 상황 |
 |---|---|---|
-| 400 | `INVALID_INPUT` | 파일이 없거나 mp4·mov·webm이 아님, 30초 초과, 열 수 없는 영상 |
+| 400 | `INVALID_INPUT` | 파일이나 `durationMs`가 없음, mp4·mov·webm이 아님, `durationMs`가 30000 초과 |
 | 413 | `FILE_TOO_LARGE` | 200MB 초과 |
 
-- 형식은 확장자가 아니라 파일 내용으로 확인한다.
+- 형식은 확장자가 아니라 파일 내용(파일 앞부분의 시그니처)으로 확인한다.
+- **영상 길이는 서버가 다시 재지 않는다.** 재생할 수 없는 영상과 30초 초과는 프론트가 올리기 전에 막는다. 서버에서 길이를 재려면 ffprobe 같은 외부 프로그램이 필요해 이번 범위에서는 프론트 값을 믿는다. `durationMs`는 트레이너 답변의 `target.timeMs` 상한을 검사하는 데 쓴다.
+- 파일은 [공통 규칙의 파일 저장](00-common.md#파일-저장과-주소)대로 저장하고 내려준다.
 - 이 영상은 채팅용이다. **불균형 측정에 쓴 영상은 지금처럼 서버로 보내지 않는다.**
+- 올린 영상 삭제(요구사항 5절 '삭제')는 P1이라 이번 범위에 넣지 않는다.
 
 ## POST /feedback-threads
 
@@ -79,7 +91,7 @@
 
 `trainerId`는 필수이고, 나머지는 아래 [메시지 보내기](#post-feedback-threadsthreadidmessages)의 회원 조건과 같다. 트레이너가 접속 중이 아니어도 요청할 수 있다.
 
-응답은 메시지 보내기와 같은 형식이고 새로 만들면 201이다. 같은 `clientMessageId`로 다시 보내면 기존 대화를 200으로 돌려준다.
+응답은 메시지 보내기와 같은 형식이고 새로 만들면 201이다. 같은 `clientMessageId`로 다시 보내면 기존 대화를 200으로 돌려준다. **재전송 확인을 진행 중 대화 확인보다 먼저 한다.** 그래야 첫 요청이 성공한 뒤의 재시도가 409 `THREAD_ALREADY_OPEN`이 되지 않는다.
 
 | 상태 | code | 상황 |
 |---|---|---|
@@ -236,6 +248,23 @@
 | 409 | `ANSWER_REQUIRED` | 답변을 하나도 하지 않고 제안함 |
 | 409 | `CLOSE_NOT_REQUESTED` | 제안이 없거나 이미 사라졌는데 동의·거절함 |
 
+## 회원이 직접 종료하기
+
+`POST /feedback-threads/{threadId}/close`. 트레이너가 답하지 않거나 더 물어볼 것이 없을 때 회원이 끝낸다. 요청 본문이 없고, 응답 200은 바뀐 대화 전체다.
+
+| 부를 수 있는 상태 | 결과 |
+|---|---|
+| `WAITING_ANSWER`, `ANSWERED` | `CLOSED`, `MEMBER_ENDED`. 종료 제안이 있었으면 함께 사라진다 |
+
+- 수락 전(`REQUESTED`)에는 이 API 대신 `/cancel`을 쓴다.
+- 화면에서는 남은 답변 횟수와 되돌릴 수 없다는 점을 알리고 한 번 더 확인받는다.
+- 종료는 `THREAD_UPDATED`로 트레이너에게 알린다.
+
+| 상태 | code | 상황 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 트레이너가 부름 |
+| 409 | `INVALID_STATE` | `WAITING_ANSWER`나 `ANSWERED`가 아님 |
+
 ## 첨부한 측정 결과 보기
 
 `GET /analyses/{analysisId}`([2번](02-analysis.md))를 다음 트레이너도 볼 수 있다.
@@ -285,16 +314,17 @@
 |---|---|---|
 | id | bigint PK | |
 | owner_id | bigint FK → users.id | |
-| storage_key | varchar(255) | 저장소 안의 위치. 응답에 넣지 않는다 |
+| storage_key | varchar(255) | `MEDIA_DIR` 안의 위치. 응답에 넣지 않는다 |
 | file_name | varchar(255) | |
 | content_type | varchar(50) | |
-| duration_ms, size_bytes | int, bigint | |
+| duration_ms, size_bytes | int, bigint | `duration_ms`는 프론트가 보낸 값 |
 | created_at | timestamptz | 24시간 안에 메시지에 쓰지 않으면 지운다 |
 
 ## 구현 메모 (Spring Boot)
 
 - 상태 변경과 답변 저장은 대화 행을 잠그고(`PESSIMISTIC_WRITE`) 처리한다. 그래야 동시에 답변을 두 번 보내도 횟수를 넘지 않는다.
-- 업로드 용량은 `spring.servlet.multipart.max-file-size`로 제한한다. 초과 예외는 지금 500으로 나가므로 `ApiExceptionHandler`에 413 처리를 추가한다.
+- 업로드 용량과 413 처리는 [공통 규칙](00-common.md#구현-기준-spring-boot)을 따른다. 전체 제한을 200MB로 두므로 이 API는 따로 확인하지 않아도 된다. 지금은 초과 예외가 500으로 나가므로 `ApiExceptionHandler`에 413 처리를 추가한다.
+- 영상 주소는 [공통 규칙의 파일 저장](00-common.md#파일-저장과-주소)대로 메시지를 조회할 때마다 1시간짜리 서명을 새로 만든다.
 
 ## 완료 확인
 
@@ -306,5 +336,8 @@
 - [ ] 답변 없이 종료를 제안하면 409 `ANSWER_REQUIRED`
 - [ ] 트레이너가 제안만 한 상태에서는 대화가 끝나지 않고, 회원이 동의해야 `CLOSED`가 됨
 - [ ] 제안한 뒤 새 메시지가 오가면 제안이 사라지고, 그 뒤 동의하면 409 `CLOSE_NOT_REQUESTED`
+- [ ] 회원이 직접 종료하면 `CLOSED`, `MEMBER_ENDED`가 되고, 같은 트레이너에게 새로 요청할 수 있음
+- [ ] 담당 트레이너는 수락 전에도 메시지와 영상을 볼 수 있고, 거절한 뒤에는 404
+- [ ] 서명이 틀리거나 만료된 영상 주소는 404
 - [ ] 다른 회원·트레이너가 대화를 조회하면 404
 - [ ] 첨부된 분석을 담당 트레이너는 볼 수 있고, 다른 트레이너는 404

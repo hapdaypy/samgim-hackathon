@@ -42,7 +42,7 @@ WAITING ─ 트레이너 A에게 배정 ─(거절 또는 30초)─ 트레이너
 
 - **후보:** `callStatus`가 `AVAILABLE`이고, 응답을 기다리는 다른 배정이 없고, 이 요청에서 아직 배정하지 않은 트레이너. 종목을 보냈으면 그 종목이 전문이어야 한다. ID가 작은 순서로 고른다.
 - 남은 시간이 30초보다 짧으면 배정도 전체 3분이 될 때 끝난다.
-- 처음부터 후보가 없으면 만들자마자 `TIMED_OUT`이다.
+- **다음 후보가 없으면 그 즉시 `TIMED_OUT`이다.** 처음부터 없으면 만들자마자, 도중에 거절이나 30초 초과 뒤 남은 후보가 없으면 그때 끝낸다. 3분 안에 새로 접속하는 트레이너를 기다리지 않는다(요구사항 3.3 매칭 규칙). 회원에게는 바로 피드백 채팅을 안내한다.
 
 ### 코치 지정
 
@@ -169,7 +169,7 @@ WAITING, TRAINER_READY ─(코치 거절)─ DECLINED / (회원 취소)─ CANCE
 | `status` | X | `NEW`, `READY`, `ACCEPTED`, `DECLINED`. 빼면 전체 |
 | `size`, `cursor` | X | 공통 규칙 |
 
-`requestedAt` 내림차순, 같으면 `kind`, `id` 내림차순이다.
+`requestedAt` 내림차순, 같으면 `kind` 오름차순(`AUTO_CALL` → `DIRECT_CALL` → `FEEDBACK`), 그다음 `id` 내림차순이다. 커서는 마지막 항목의 (`requestedAt`, `kind`, `id`)를 담는다.
 
 응답 200
 ```json
@@ -214,6 +214,7 @@ WAITING, TRAINER_READY ─(코치 거절)─ DECLINED / (회원 취소)─ CANCE
 
 - 취소·만료·시간 초과로 끝난 것은 나오지 않는다. 자동 매칭은 30초 안에 답하지 않으면 다음 트레이너에게 넘어가므로 요청함에서도 사라진다.
 - `text`는 통화 요청의 `message` 또는 피드백의 첫 메시지다. 피드백의 `analysis`와 `video`는 처음 첨부된 것이다.
+- 요청함의 `video`에는 재생 주소가 없다. 피드백 요청을 수락하기 전에 영상을 보려면 `GET /feedback-threads/{id}/messages`([3번](03-feedback-chat.md))를 부른다. 담당 트레이너는 `REQUESTED`부터 대화 참여자다.
 - `requestedAt`: 배정된 시각, 지정 요청을 남긴 시각, 첫 메시지를 보낸 시각이다.
 - `expiresAt`: `AUTO_CALL`은 배정이 끝나는 시각, `DIRECT_CALL`은 7일 뒤(`READY`면 회원이 응해야 하는 시각), `FEEDBACK`은 `null`이다.
 
@@ -256,6 +257,8 @@ WAITING, TRAINER_READY ─(코치 거절)─ DECLINED / (회원 취소)─ CANCE
 | `BUSY` | `CONNECTING` 또는 `IN_PROGRESS`인 통화가 있거나, `TRAINER_READY`인 지정 요청이 있음 |
 | `AVAILABLE` | 통화 가능을 켰고 WebSocket에 연결돼 있음 |
 | `OFFLINE` | 그 밖의 경우 |
+
+**접속 여부**: 한 사람이 여러 탭이나 기기로 동시에 연결할 수 있으므로 사용자마다 인증된 연결 수를 센다. 연결이 하나라도 있으면 접속 중이고, 마지막 연결이 끊길 때 `OFFLINE`이 된다. 이벤트는 그 사람의 모든 연결에 보낸다.
 
 ## 테이블
 
