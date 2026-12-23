@@ -22,12 +22,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- 카카오 로그인 뒤 브라우저에서 돌아오는 주소(src/native.ts) -->
-            <intent-filter>
+            <!-- 카카오 로그인 뒤 브라우저에서 돌아오는 주소(src/native.ts). 웹의 /.well-known/assetlinks.json으로 우리 앱인지 확인한다. -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="formmate" android:host="auth" android:path="/kakao" />
+                <data android:scheme="https" android:host="samgim.finel.co.kr" android:path="/auth/kakao/app" />
             </intent-filter>
 
         </activity>

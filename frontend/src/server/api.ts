@@ -141,7 +141,9 @@ export async function request<T>(path: string, { messages: overrides, ...init }:
   }
   const sent = open ? null : getSession()
   let response = await attempt(sent)
-  if (response.status === 401 && sent) {
+  // 탈퇴할 때 비밀번호를 틀린 401은 로그인이 끝난 게 아니에요. 다시 보내면 실패를 두 번 세요.
+  const wrongPassword = response.status === 401 && (await response.clone().json().catch(() => ({}))).code === 'INVALID_CREDENTIALS'
+  if (response.status === 401 && sent && !wrongPassword) {
     const renewed = await renewSession(sent)
     if (renewed) {
       init.signal?.throwIfAborted()
@@ -171,7 +173,7 @@ export async function allPages<T>(path: string, query: Record<string, string> = 
 export type Page<T> = { items: T[]; nextCursor: string | null }
 export type Role = 'MEMBER' | 'TRAINER'
 export type WarningDto = { reason: string; warnedAt: string }
-export type UserDto = { id: number; email: string; name: string; role: Role | 'ADMIN'; lastWarning: WarningDto | null }
+export type UserDto = { id: number; email: string; name: string; role: Role | 'ADMIN'; hasPassword: boolean; lastWarning: WarningDto | null }
 export type LoginDto = { accessToken: string; expiresAt: string; refreshToken: string; refreshExpiresAt: string; user: UserDto }
 export type TrainerDto = { id: number; name: string; photoUrl: string | null; bio: string | null; certification: string | null; specialties: Exercise[]; callStatus: CallStatusOfCoach; callPrice: number | null; callMinutes: number; feedbackPrice: number | null; feedbackAnswerLimit: number }
 export type MyTrainerDto = TrainerDto & { available: boolean; approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED'; rejectionReason: string | null; applicationCode: string }

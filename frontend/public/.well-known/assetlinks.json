@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "kr.co.finel.samgim",
+      "sha256_cert_fingerprints": ["DD:E1:83:CB:68:ED:B1:96:78:A2:E0:9A:49:09:31:AA:E2:6D:2E:8F:AA:74:AD:0D:F9:2A:14:75:72:C7:B2:A7"]
+    }
+  }
+]

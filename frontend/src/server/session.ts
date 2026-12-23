@@ -39,7 +39,7 @@ export function useSession(): SessionStore & { role?: UserDto['role'] } {
   }
   const warning = user?.lastWarning
   return {
-    user: user && toMember(user), userId: user?.id, role: user?.role, restoring, notice,
+    user: user && toMember(user), userId: user?.id, account: user && { email: user.email, hasPassword: user.hasPassword }, role: user?.role, restoring, notice,
     warning: user && warning && seen !== warning.warnedAt && localStorage.getItem(seenKey(user.id)) !== warning.warnedAt ? warning.reason : undefined,
     dismissWarning: () => { if (user && warning) { localStorage.setItem(seenKey(user.id), warning.warnedAt); setSeen(warning.warnedAt) } },
     signIn: async values => enter(await request<LoginDto>('/auth/login', json('POST', values))),
@@ -76,6 +76,10 @@ export function useSession(): SessionStore & { role?: UserDto['role'] } {
       if (refreshToken) await request('/auth/logout', json('POST', { refreshToken })).catch(() => {})
       // 관리자는 이 탭에서만 로그인해요. 브라우저에 남은 회원 로그인이 있으면 그 계정으로 새로 열어요.
       if (user?.role === 'ADMIN' && getSession()) window.location.reload()
+    },
+    withdraw: async ({ password, token }) => {
+      await request('/users/me/withdraw', { ...json('POST', { password: password ?? null, verificationToken: token ?? null }), messages: { INVALID_CREDENTIALS: '비밀번호가 맞지 않아요.' } })
+      setSession(null); setUser(undefined); setNotice('')
     },
     verify: async () => {
       if (!getToken()) { setUser(undefined); setNotice('로그인이 끝났어요. 다시 로그인해 주세요.'); throw new ApiError('UNAUTHORIZED', '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.') }
