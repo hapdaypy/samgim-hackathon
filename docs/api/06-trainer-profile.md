@@ -96,6 +96,8 @@
 
 - 형식은 파일 내용으로 확인하고, 위치 정보 같은 메타데이터는 지운 뒤 저장한다.
 - 바꿀 때마다 새 주소를 만든다. 같은 주소를 쓰면 브라우저에 이전 사진이 남는다.
+- 파일은 [공통 규칙의 파일 저장](00-common.md#파일-저장과-주소)대로 저장하고, `photoUrl`은 공개 주소 `/api/v1/media/photos/{photoKey}`다.
+- 서버 전체 업로드 제한은 200MB(영상 기준)이므로 **5MB는 이 API 코드에서 확인**해 413 `FILE_TOO_LARGE`를 돌려준다.
 - 화면은 '저장'을 눌렀을 때 사진을 바꿨으면 이 API를 먼저 부르고 `PUT /trainers/me`를 부른다.
 
 `DELETE`는 사진을 지우고 204를 돌려준다. 사진이 없어도 204다.
@@ -106,7 +108,7 @@
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| photo_key | varchar(255) NULL | 저장소 안의 위치 |
+| photo_key | varchar(255) NULL | `MEDIA_DIR` 안의 위치이자 공개 주소의 무작위 키 |
 | certification | varchar(60) NULL | |
 | call_price | int NULL | 표시용 |
 | feedback_price | int NULL | 표시용 |
@@ -125,3 +127,5 @@
 - [ ] 가격을 `null`로 저장할 수 있고, `maxCallPrice`로 거르면 그 트레이너는 빠짐
 - [ ] 회원이 `PUT /trainers/me`를 부르면 403
 - [ ] 이미지가 아닌 파일의 확장자를 `.jpg`로 바꿔 올리면 400
+- [ ] 5MB를 넘는 사진은 413 `FILE_TOO_LARGE`
+- [ ] 사진을 바꾸면 `photoUrl`이 새 주소가 되고, 토큰 없이 `<img>`로 열림

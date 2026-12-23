@@ -24,6 +24,18 @@
 - 30초 안에 연결되지 않으면 `FAILED`다. 연결 전에 한쪽이 종료해도 `FAILED`다.
 - 통화 중 한쪽의 WebSocket이 끊기고 30초 안에 돌아오지 않으면 `ENDED`다.
 
+**프론트가 바로 종료를 부르는 경우**
+
+영상은 두 브라우저가 직접 주고받으므로, 서버는 WebSocket만 보고는 영상이 끊긴 것을 알 수 없다. 반대로 WebSocket이 잠깐 끊겨도 영상은 이어질 수 있다. 그래서 영상 연결 상태는 프론트가 판단해 `POST /calls/{callId}/end`를 부른다.
+
+| 상황 | 프론트 동작 |
+|---|---|
+| 카메라·마이크 권한 거부, 장치를 열 수 없음 | 30초를 기다리지 않고 바로 `/end`를 부르고 이유를 보여준다. 통화는 `FAILED`가 된다 |
+| 통화 중 `RTCPeerConnection.connectionState`가 `disconnected`나 `failed`가 되고 30초 안에 `connected`로 돌아오지 않음 | `/end`를 부른다. 통화는 `ENDED`가 된다 |
+| 탭을 닫거나 화면을 떠남 | 가능하면 `/end`를 부른다. 못 부르면 위의 WebSocket 규칙(30초)으로 끝난다 |
+
+끊긴 뒤 다시 연결하는 것(ICE restart, CALL-09)은 P1이라 넣지 않았다.
+
 | `endReason` | 의미 |
 |---|---|
 | `MEMBER_ENDED`, `TRAINER_ENDED` | 한쪽이 종료함 |
@@ -73,6 +85,16 @@
 ```
 
 TURN 비밀번호는 통화마다 짧게 쓰는 값으로 만든다. 고정 비밀번호를 프론트 코드에 넣지 않는다. 끝난 통화면 409 `CALL_ENDED`다.
+
+**STUN·TURN 서버**: 직접 운영하는 coturn 하나로 STUN과 TURN을 함께 맡긴다. coturn은 `use-auth-secret`(TURN REST 방식)으로 설정하고 서버와 같은 비밀값을 나눠 갖는다.
+
+| 환경 변수 | 설명 |
+|---|---|
+| `TURN_URLS` | 쉼표로 구분한 주소. 예: `stun:turn.example.com:3478,turn:turn.example.com:3478,turns:turn.example.com:5349` |
+| `TURN_SECRET` | coturn의 `static-auth-secret`과 같은 값 |
+
+- `username`은 `{만료 유닉스 초}:{callId}`, `credential`은 `Base64(HMAC-SHA1(TURN_SECRET, username))`이다. 만료는 1시간 뒤이고 응답의 `expiresAt`과 같다.
+- `TURN_URLS`가 비어 있으면 STUN만 돌려준다. 같은 네트워크에서의 개발·시연은 STUN만으로도 된다.
 
 ## 연결 신호 (WebSocket)
 
@@ -130,7 +152,8 @@ TURN 비밀번호는 통화마다 짧게 쓰는 값으로 만든다. 고정 비�
 ## 완료 확인
 
 - [ ] 서로 다른 네트워크의 두 브라우저에서 영상과 소리가 오감
-- [ ] 한쪽이 카메라 권한을 거부하면 30초 뒤 `FAILED`가 되고 피드백 채팅을 안내함
+- [ ] 한쪽이 카메라 권한을 거부하면 바로 `FAILED`가 되고 피드백 채팅을 안내함. 프론트가 `/end`를 부르지 못해도 30초 뒤 `FAILED`
+- [ ] 통화 중 영상 연결이 끊기고 30초 안에 돌아오지 않으면 프론트가 종료해 `ENDED`가 됨
 - [ ] 두 사람이 동시에 종료해도 오류 없이 한 번만 끝남
 - [ ] 통화가 끝나면 트레이너의 `callStatus`가 `AVAILABLE`로 돌아옴
 - [ ] 참여하지 않은 사람이 통화를 조회하거나 신호를 보낼 수 없음
