@@ -189,6 +189,13 @@ class RealtimeIntegrationTest extends RealtimeTestSupport {
     }
 
     @Test
+    void acceptsEveryConfiguredOrigin() {
+        var client = open(APP_ORIGIN);
+        client.send("AUTH", Map.of("accessToken", accessToken(MEMBER)));
+        client.await("READY");
+    }
+
+    @Test
     void rejectsOtherOrigins() {
         assertThatThrownBy(() -> open("http://evil.example"))
                 .isInstanceOf(CompletionException.class)

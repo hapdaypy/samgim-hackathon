@@ -25,6 +25,7 @@ import static org.awaitility.Awaitility.await;
 })
 public abstract class RealtimeTestSupport extends ApiTestSupport {
     protected static final String ORIGIN = "http://localhost:3000";
+    protected static final String APP_ORIGIN = "https://localhost";
 
     @Value("${local.server.port}") protected int port;
     @Autowired protected Connections connections;

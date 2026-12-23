@@ -57,7 +57,7 @@ public abstract class ApiTestSupport {
         registry.add("DB_USERNAME", POSTGRES::getUsername);
         registry.add("DB_PASSWORD", POSTGRES::getPassword);
         registry.add("JWT_SECRET", () -> JWT_SECRET);
-        registry.add("CORS_ALLOWED_ORIGIN", () -> "http://localhost:3000");
+        registry.add("CORS_ALLOWED_ORIGIN", () -> "http://localhost:3000, https://localhost");
     }
 
     @Autowired protected MockMvc mvc;

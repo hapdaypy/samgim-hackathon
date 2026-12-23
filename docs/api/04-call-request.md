@@ -298,7 +298,7 @@ WAITING, TRAINER_READY ─(코치 거절)─ DECLINED / (회원 취소)─ CANCE
 - 이벤트는 DB 커밋 뒤에 보낸다(`@TransactionalEventListener`).
 - 접속 정보는 서버 메모리에 둔다. 서버를 여러 대로 늘리면 Redis 같은 공용 저장소가 필요하다.
 - 요청함은 배정, 지정 요청, 대화를 `UNION ALL`로 합쳐 정렬하고 자른다. 각각 조회해 합치면 커서가 어긋난다.
-- WebSocket의 허용 주소도 `CORS_ALLOWED_ORIGIN`과 같게 한다. `/ws`는 인증 필터를 통과시키고 `AUTH`에서 검사한다.
+- WebSocket의 허용 주소도 `CORS_ALLOWED_ORIGIN`(쉼표로 여러 개)과 같게 한다. `/ws`는 인증 필터를 통과시키고 `AUTH`에서 검사한다.
 
 ## 완료 확인
 

@@ -1,11 +1,14 @@
 // 카카오 로그인 화면으로 보내고, 돌아온 주소(/auth/kakao)를 읽어요. docs/api/08-account.md의 카카오
-import { json, request } from './api'
+import { baseUrl, json, request } from './api'
 import type { LoginDto, Role } from './api'
+import { isApp } from '../native'
+import { APP_STATE } from './return-to-app'
 
 /** 카카오 로그인 화면 주소에 그대로 드러나는 공개 값이에요. 비우면 카카오 버튼이 보이지 않아요. */
 const clientId: string = import.meta.env.VITE_KAKAO_REST_API_KEY || ''
 export const kakaoEnabled = !!clientId
-const redirectUri = `${window.location.origin}/auth/kakao`
+// 앱은 자기 주소를 카카오에 등록할 수 없어서 웹 주소로 돌아온 뒤 앱으로 넘겨받아요(return-to-app.ts).
+const redirectUri = `${isApp ? new URL(baseUrl).origin : window.location.origin}/auth/kakao`
 const KEY = 'formmate.kakao'
 
 type Started = { state: string; role: Role; back?: string }
@@ -14,7 +17,7 @@ export type KakaoLoginDto = { result: 'LOGGED_IN' | 'LINK_REQUIRED' | 'SIGNUP_RE
 export type KakaoReturn = { role: Role; back?: string; code?: string; problem?: string }
 
 export function startKakao(role: Role, back?: string) {
-  const state = crypto.randomUUID()
+  const state = `${isApp ? APP_STATE : ''}${crypto.randomUUID()}`
   sessionStorage.setItem(KEY, JSON.stringify({ state, role, back } satisfies Started))
   window.location.assign(`https://kauth.kakao.com/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', state })}`)
 }

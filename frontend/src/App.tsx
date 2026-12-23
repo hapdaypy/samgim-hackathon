@@ -20,6 +20,7 @@ import { CreditButton, CreditContext, CreditCost, CreditDialog, CreditHistory, E
 import { ReportButton, ReportContext, ReportDialog } from './support'
 import type { ReportTarget } from './admin-model'
 import { useServerStore } from './server/store'
+import { isApp } from './native'
 import { LiveVideo, useLiveCall } from './server/call-screen'
 import { useAttached } from './use-attached'
 import { errorText, useAction } from './use-action'
@@ -231,17 +232,36 @@ function Upload({clip, onChange, label}: {clip?:Clip; onChange:(clip?:Clip)=>voi
 function Camera({onSave}: {onSave:(clip:Clip)=>void}) {
   const [state,setState]=useState('준비')
   const [elapsed,setElapsed]=useState(0)
+  // 운동하는 몸을 찍으므로 후면 카메라부터 켜요.
+  const [front,setFront]=useState(false),[canFlip,setCanFlip]=useState(false)
   const stream=useRef<MediaStream|null>(null), video=useRef<HTMLVideoElement>(null), recorder=useRef<MediaRecorder|null>(null), active=useRef(false)
   const validation=useRef<AbortController|null>(null)
   const pulse=useRef<number|undefined>(undefined), limit=useRef<number|undefined>(undefined)
   useEffect(() => {active.current=true; return () => {active.current=false; window.clearInterval(pulse.current);window.clearTimeout(limit.current);validation.current?.abort();stream.current?.getTracks().forEach(t => t.stop())}}, [])
   function stop(){if(recorder.current?.state==='recording'){recorder.current.stop();setState('영상 확인 중')}}
-  async function start() {
-    setState('권한 확인 중')
+  async function open(toFront:boolean) {
+    const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:toFront?'user':'environment'}})
+    if(!active.current){media.getTracks().forEach(t=>t.stop());return}
+    stream.current=media
+    if(video.current)video.current.srcObject=media
+    setFront(toFront)
+    const devices=await navigator.mediaDevices.enumerateDevices()
+    if(active.current){setCanFlip(devices.filter(d=>d.kind==='videoinput').length>1);setState('미리보기')}
+  }
+  async function preview(toFront:boolean) {
+    const switching=state==='미리보기'
+    setState('카메라 켜는 중')
+    // 휴대전화는 카메라 두 개를 한꺼번에 열지 못하는 경우가 많아 먼저 꺼요.
+    stream.current?.getTracks().forEach(t=>t.stop())
     try {
-      const media = await navigator.mediaDevices.getUserMedia({video:true})
-      if (!active.current) {media.getTracks().forEach(t=>t.stop()); return}
-      stream.current=media
+      // 바꾸지 못하면 쓰던 카메라로 돌아가요.
+      await open(toFront).catch(error=>{if(switching&&active.current)return open(!toFront);throw error})
+    } catch {if(active.current)setState('카메라를 사용할 수 없어요. 카메라 권한을 확인하거나 파일을 올려 주세요.')}
+  }
+  function start() {
+    const media=stream.current
+    if(!media)return
+    try {
       const r = new MediaRecorder(media)
       recorder.current=r
       const chunks:Blob[]=[]
@@ -253,20 +273,23 @@ function Camera({onSave}: {onSave:(clip:Clip)=>void}) {
         const url=URL.createObjectURL(new Blob(chunks,{type:r.mimeType}))
         const controller=new AbortController()
         validation.current=controller
-        try {await checkVideo(url,controller.signal);controller.signal.throwIfAborted();onSave({name:'웹캠 촬영 영상',url})}
+        try {await checkVideo(url,controller.signal);controller.signal.throwIfAborted();onSave({name:'촬영한 영상',url})}
         catch(error){URL.revokeObjectURL(url);if(active.current)setState(error instanceof PoseError?error.message:'촬영한 영상을 열 수 없어요. 다시 촬영해 주세요.')}
       }
-      if(video.current) video.current.srcObject=media
       r.start()
       const started=performance.now()
       setElapsed(0)
       pulse.current=window.setInterval(()=>setElapsed(Math.floor((performance.now()-started)/1000)),250)
       limit.current=window.setTimeout(stop,MAX_VIDEO_SECONDS*1000-250)
       setState('촬영 중')
-    } catch {stream.current?.getTracks().forEach(t=>t.stop()); if(active.current) setState('카메라를 사용할 수 없어요. 브라우저 권한을 확인하거나 파일을 올려 주세요.')}
+    } catch {stream.current?.getTracks().forEach(t=>t.stop()); if(active.current) setState('촬영을 시작하지 못했어요. 다시 시도하거나 파일을 올려 주세요.')}
   }
-  const pending=state==='권한 확인 중'||state==='영상 확인 중'
-  return <div className="space-y-3"><video ref={video} autoPlay muted playsInline className={`aspect-video w-full max-h-64 rounded-xl bg-[#101828] ${state==='촬영 중'?'block':'hidden'}`}/>{state==='촬영 중'?<><p className="text-sm text-muted">촬영 중 {timeLabel(elapsed)} / 00:30</p><Button onClick={stop}>촬영 종료 및 저장</Button></>:<Button onClick={start} disabled={pending}>{pending?state:'카메라 켜고 촬영 시작'}</Button>}{!pending&&state!=='준비'&&state!=='촬영 중'&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{state}</p>}</div>
+  const pending=state==='카메라 켜는 중'||state==='영상 확인 중', live=state==='미리보기'||state==='촬영 중'
+  return <div className="space-y-3"><video ref={video} autoPlay muted playsInline aria-label={`${front?'전면':'후면'} 카메라 화면`} className={`aspect-video w-full max-h-64 rounded-xl bg-[#101828] ${live?'block':'hidden'}`}/>
+    {state==='촬영 중'?<><p className="text-sm text-muted">촬영 중 {timeLabel(elapsed)} / 00:30</p><Button onClick={stop}>촬영 종료 및 저장</Button></>
+    :state==='미리보기'?<div className="flex flex-wrap gap-2"><Button onClick={start}>촬영 시작</Button>{canFlip&&<Button kind="secondary" onClick={()=>void preview(!front)}><Icon name="flip" size={18}/>{front?'후면':'전면'} 카메라로 바꾸기</Button>}</div>
+    :<Button onClick={()=>void preview(front)} disabled={pending}>{pending?state:'카메라 켜기'}</Button>}
+    {!pending&&!live&&state!=='준비'&&<p role="alert" className="text-sm font-semibold text-[#b92531]">{state}</p>}</div>
 }
 const bodyParts:{id:PainPart;x:number;y:number}[] = [{id:'SHOULDER',x:34,y:49},{id:'ELBOW',x:24,y:82},{id:'LOWER_BACK',x:58,y:88},{id:'PELVIS',x:41,y:105},{id:'KNEE',x:45,y:144},{id:'ANKLE',x:46,y:177}]
 function BodyMap({part,select}: {part?:PainPart; select:(part:PainPart)=>void}) {
@@ -714,7 +737,7 @@ function Call({call,finish,fail}: {call:ActiveCall;finish:()=>void;fail:(callId:
   const {mic,camera,front,sharing:share,messages}=live
   // 두 사람이 연결된 시각(connectedAt)부터 재요.
   useEffect(()=>{const start=call.connectedAt?Date.parse(call.connectedAt):undefined;if(start===undefined)return;const timer=window.setInterval(()=>setSeconds(Math.max(0,Math.floor((Date.now()-start)/1000))),300);return ()=>window.clearInterval(timer)},[call.connectedAt])
-  const controls:[IconName,string,string,boolean,boolean,()=>void][]=[['mic','마이크',mic?'마이크 끄기':'마이크 켜기',mic,!mic,live.toggleMic],['video','카메라',camera?'카메라 끄기':'카메라 켜기',camera,!camera,live.toggleCamera],['flip',front?'전면':'후면','카메라 전환',!front,false,()=>attempt(live.flipCamera,'카메라를 바꾸지 못했어요.')],['monitor','화면 공유',share?'공유 중지':'화면 공유',share,false,()=>attempt(live.toggleShare,'화면을 공유하지 못했어요. 이 브라우저에서는 안 될 수 있어요.')],['chat','채팅','통화 중 채팅',chat,false,()=>setChat(!chat)]]
+  const controls:[IconName,string,string,boolean,boolean,()=>void][]=[['mic','마이크',mic?'마이크 끄기':'마이크 켜기',mic,!mic,live.toggleMic],['video','카메라',camera?'카메라 끄기':'카메라 켜기',camera,!camera,live.toggleCamera],['flip',front?'전면':'후면','카메라 전환',!front,false,()=>attempt(live.flipCamera,'카메라를 바꾸지 못했어요.')],...(isApp?[]:[['monitor','화면 공유',share?'공유 중지':'화면 공유',share,false,()=>attempt(live.toggleShare,'화면을 공유하지 못했어요. 이 브라우저에서는 안 될 수 있어요.')] satisfies [IconName,string,string,boolean,boolean,()=>void]]),['chat','채팅','통화 중 채팅',chat,false,()=>setChat(!chat)]]
   return <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_340px]"><section aria-label="영상 코칭" className="min-w-0 overflow-hidden rounded-[24px] bg-navy text-white">
       <div className="relative isolate grid h-[420px] place-content-center overflow-hidden text-center sm:h-[520px]">
         <div className="absolute inset-x-5 top-5 flex items-center justify-between"><span className="text-lg font-bold tabular-nums">{timeLabel(seconds)}</span><span className="flex items-center gap-2 text-sm font-semibold"><span className={`h-2 w-2 rounded-full ${live.phase==='CONNECTED'?'bg-[#3ddc9f]':'bg-[#e8961a]'}`}/>{phaseText[live.phase]}</span></div>
