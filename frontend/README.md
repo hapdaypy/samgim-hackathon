@@ -30,7 +30,6 @@ pnpm build
 ## 아직 안 된 것
 
 - 회원가입(서버에 API가 없어 서버 모드에서는 숨깁니다. 데모 계정으로 로그인합니다)
-- 별점·리뷰의 서버 저장([명세 7번](../docs/api/07-review.md)). 화면은 연결돼 있고, 서버 응답에 `review`가 없으면 숨깁니다. 체험 모드에서는 바로 보입니다
 - 통화가 끊겼을 때 다시 연결하기(ICE restart)
 - 메시지 전송에 쓰는 `crypto.randomUUID()`는 `localhost`나 HTTPS에서만 동작합니다. 배포는 HTTPS로 합니다.
 - 실제 측정 기준값 확인: [측정 확인 결과](../docs/plan/measure-check.md)
