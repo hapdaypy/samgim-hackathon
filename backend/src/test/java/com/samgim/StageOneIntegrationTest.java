@@ -3,11 +3,14 @@ package com.samgim;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import com.samgim.common.Cursors;
 import com.samgim.common.JwtTokenProvider;
 import com.samgim.common.Role;
+import com.samgim.realtime.Connections;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -18,14 +21,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -34,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -43,7 +46,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
 class StageOneIntegrationTest {
     private static final String PREFIX = "/api/v1";
     private static final String LOGIN = PREFIX + "/auth/login";
@@ -56,8 +58,12 @@ class StageOneIntegrationTest {
     private static final String NO_BIO_TRAINER = "trainer3@example.com";
     private static final String JWT_SECRET = UUID.randomUUID().toString();
 
-    @Container
+    // 캐시된 컨텍스트의 스케줄러가 계속 쓰므로 클래스가 끝나도 멈추지 않는다. 종료할 때 Testcontainers가 정리한다.
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.start();
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -73,6 +79,13 @@ class StageOneIntegrationTest {
     @Autowired JwtTokenProvider tokens;
     @Autowired JwtDecoder decoder;
     @Autowired JdbcTemplate jdbc;
+    @MockitoBean Connections connections;
+
+    @BeforeEach
+    void connectTrainers() {
+        when(connections.onlineUserIds())
+                .thenReturn(Set.of(userId(SQUAT_TRAINER), userId(OFFLINE_TRAINER), userId(NO_BIO_TRAINER)));
+    }
 
     @Test
     void loginIssuesTokenAndHidesTheReasonForInvalidCredentials() throws Exception {
@@ -217,6 +230,19 @@ class StageOneIntegrationTest {
         memberRequest(get(TRAINERS).param("callStatus", "BUSY"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"items\":[],\"nextCursor\":null}"));
+    }
+
+    @Test
+    void trainersWhoAreNotConnectedAreOffline() throws Exception {
+        when(connections.onlineUserIds()).thenReturn(Set.of());
+
+        memberRequest(get(TRAINERS).param("callStatus", "AVAILABLE"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"items\":[],\"nextCursor\":null}"));
+        memberRequest(get(TRAINERS).param("callStatus", "OFFLINE"))
+                .andExpect(jsonPath("$.items[*].callStatus", contains("OFFLINE", "OFFLINE", "OFFLINE")));
+        memberRequest(get(TRAINERS + "/{id}", userId(SQUAT_TRAINER)))
+                .andExpect(jsonPath("$.callStatus").value("OFFLINE"));
     }
 
     @Test

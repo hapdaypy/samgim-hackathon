@@ -6,6 +6,7 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.samgim.common.Exercise;
+import com.samgim.common.StrictInteger;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -13,7 +14,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import tools.jackson.core.JsonParser;
-import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ValueDeserializer;
@@ -44,7 +44,7 @@ record AnalysisRequest(
             @NotNull(message = "측정 항목을 입력해 주세요.") Metric metric,
             @NotNull(message = "측정 시점을 입력해 주세요.") Phase phase,
             @NotNull(message = "회차별 측정값을 입력해 주세요.")
-            @Size(min = 3, max = 30, message = "회차는 3~30개여야 합니다.")
+            @Size(min = 1, max = 30, message = "회차는 1~30개여야 합니다.")
             List<@NotNull(message = "회차별 측정값을 입력해 주세요.") @Valid Rep> reps) {
         ExerciseProtocol.Key key() {
             return new ExerciseProtocol.Key(metric, phase);
@@ -66,16 +66,6 @@ record AnalysisRequest(
             @Max(value = 10, message = "통증 정도는 10 이하여야 합니다.")
             @JsonDeserialize(using = StrictInteger.class) Integer level,
             @NotNull(message = "통증 시점을 입력해 주세요.") PainTiming timing) {}
-
-    static final class StrictInteger extends ValueDeserializer<Integer> {
-        @Override
-        public Integer deserialize(JsonParser parser, DeserializationContext context) {
-            if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
-                return context.reportInputMismatch(Integer.class, "JSON 정수를 입력해 주세요.");
-            }
-            return parser.getIntValue();
-        }
-    }
 
     static final class StrictDecimal extends ValueDeserializer<BigDecimal> {
         @Override

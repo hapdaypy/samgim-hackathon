@@ -76,7 +76,15 @@ class SecurityConfig {
                         .accessDeniedHandler(forbidden))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.PUT, "/trainers/me/availability").hasRole(Role.TRAINER.name())
+                        // 토큰은 연결한 뒤 AUTH 메시지로 검사한다.
+                        .requestMatchers(HttpMethod.GET, "/ws").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/media/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/videos", "/feedback-threads").hasRole(Role.MEMBER.name())
+                        .requestMatchers(HttpMethod.POST, "/call-requests").hasRole(Role.MEMBER.name())
+                        .requestMatchers(HttpMethod.GET, "/call-requests").hasRole(Role.MEMBER.name())
+                        .requestMatchers("/call-assignments/**").hasRole(Role.TRAINER.name())
+                        .requestMatchers("/trainers/me", "/trainers/me/**").hasRole(Role.TRAINER.name())
                         .requestMatchers(HttpMethod.POST, "/analyses").hasRole(Role.MEMBER.name())
                         .requestMatchers(HttpMethod.GET, "/analyses").hasRole(Role.MEMBER.name())
                         .anyRequest().authenticated())

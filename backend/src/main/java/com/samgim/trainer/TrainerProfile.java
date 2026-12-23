@@ -40,6 +40,21 @@ class TrainerProfile {
     @Column(name = "exercise", nullable = false, length = 20)
     private Set<Exercise> specialties;
 
+    @Column(name = "photo_key", unique = true)
+    private String photoKey;
+
+    @Column(length = 60)
+    private String certification;
+
+    @Column(name = "call_price")
+    private Integer callPrice;
+
+    @Column(name = "feedback_price")
+    private Integer feedbackPrice;
+
+    @Column(name = "feedback_answer_limit", nullable = false)
+    private int feedbackAnswerLimit;
+
     protected TrainerProfile() {}
 
     Long getUserId() {
@@ -60,5 +75,39 @@ class TrainerProfile {
 
     void setAvailable(boolean available) {
         this.available = available;
+    }
+
+    String getPhotoKey() {
+        return photoKey;
+    }
+
+    void setPhotoKey(String photoKey) {
+        this.photoKey = photoKey;
+    }
+
+    String getCertification() {
+        return certification;
+    }
+
+    Integer getCallPrice() {
+        return callPrice;
+    }
+
+    Integer getFeedbackPrice() {
+        return feedbackPrice;
+    }
+
+    int getFeedbackAnswerLimit() {
+        return feedbackAnswerLimit;
+    }
+
+    void update(TrainerProfileRequest request) {
+        bio = request.bio();
+        certification = request.certification();
+        specialties.clear();
+        specialties.addAll(request.specialties());
+        callPrice = request.callPrice();
+        feedbackPrice = request.feedbackPrice();
+        feedbackAnswerLimit = request.feedbackAnswerLimit();
     }
 }

@@ -1,8 +1,14 @@
 server:
   servlet:
     context-path: /api/v1
+  tomcat:
+    max-swallow-size: 300MB
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 201MB
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -29,6 +35,28 @@ spring:
 app:
   jwt-secret: ${JWT_SECRET}
   cors-allowed-origin: ${CORS_ALLOWED_ORIGIN}
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+  media:
+    dir: ${MEDIA_DIR}
+    url-secret: ${MEDIA_URL_SECRET}
+    cleanup-interval: 1h
+    unused-retention: 24h
+  call:
+    assignment-timeout: 30s
+    auto-timeout: 3m
+    ready-timeout: 5m
+    direct-lifetime: 7d
+    sweep-interval: 1s
+    connect-timeout: 30s
+    peer-left-timeout: 30s
+  turn:
+    urls: ${TURN_URLS:}
+    secret: ${TURN_SECRET:}
+    stun-url: ${STUN_URL:stun:stun.l.google.com:19302}
+  realtime:
+    auth-timeout: 5s
+    ping-interval: 30s
+    pong-timeout: 60s
   analysis:
     degree:
       slight: 5

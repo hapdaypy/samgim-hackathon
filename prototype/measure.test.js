@@ -82,8 +82,9 @@ test('첫 동작 전 선 자세가 없으면 분석 불가', () => {
   assert.equal(r.ok, false);
   assert.ok(r.problems.some((t) => t.includes('0.5초')), r.problems.join());
 });
-test('3회 미만이거나 관절이 안 보이면 실패', () => {
-  assert.equal(run({ reps: 2 }).ok, false);
+test('1회도 마치지 못했거나 관절이 안 보이면 실패', () => {
+  assert.equal(run({ reps: 1 }).ok, true);
+  assert.equal(run({ reps: 0 }).ok, false);
   const f = video(); f.forEach((x, i) => { if (i % 2) x.landmarks = null; });
   assert.equal(analyzeSquat(f, { width: W, height: H }).ok, false);
   assert.equal(analyzeSquat([], { width: W, height: H }).ok, false);
