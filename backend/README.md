@@ -24,8 +24,10 @@ Java 21과 Docker가 필요합니다. 명령은 `backend/`에서 실행합니다
 | `TURN_SECRET` | coturn의 `static-auth-secret`과 같은 값. `turn:`·`turns:` 주소가 있으면 필수 |
 | `STUN_URL` | `TURN_URLS`가 비었을 때 쓰는 STUN 주소. 생략하면 `stun:stun.l.google.com:19302` |
 | `CREDIT_TEST_CHARGE_ENABLED` | `true`면 돈을 받지 않고 크레딧을 주는 시험 충전을 켬. 기본값 `false`, 시연 서버에서만 켭니다 |
-| `ANTHROPIC_API_KEY` | AI 피드백에 쓰는 API 키. 비우면 LLM을 부르지 않고 기본 문장을 씀 |
-| `FEEDBACK_MODEL` | AI 피드백 모델. 생략하면 `claude-opus-5-6` |
+| `OPENAI_API_KEY` | AI 피드백에 쓰는 OpenAI API 키. 이 키가 있으면 Claude 대신 OpenAI를 씀 |
+| `OPENAI_MODEL` | OpenAI 모델. 생략하면 `gpt-6.3-astra` |
+| `ANTHROPIC_API_KEY` | AI 피드백에 쓰는 Claude API 키. 두 키를 모두 비우면 LLM을 부르지 않고 기본 문장을 씀 |
+| `FEEDBACK_MODEL` | Claude 모델. 생략하면 `claude-opus-5-6` |
 
 `.env.example`을 `.env`로 복사하고 값을 설정합니다. 로컬 PostgreSQL을 실행한 뒤 애플리케이션을 시작합니다.
 
@@ -98,8 +100,8 @@ java -jar build/libs/samgim-backend.jar admin-reset-password  # 비밀번호 교
 | `app.analysis.feedback.start-tilt-notice` | 5° |
 | `app.analysis.feedback.banned-words` | LLM 답변에 있으면 버리는 말 |
 
-피드백 명세는 [docs/api/10-ai-feedback.md](../docs/api/10-ai-feedback.md)입니다. `ANTHROPIC_API_KEY`가 있으면 Claude API를
-부르고, 없으면 `feedback.source`가 항상 `TEMPLATE`입니다. 지시문(`FeedbackGenerator.INSTRUCTIONS`)을 고치면
+피드백 명세는 [docs/api/10-ai-feedback.md](../docs/api/10-ai-feedback.md)입니다. `OPENAI_API_KEY`가 있으면 OpenAI API를,
+없고 `ANTHROPIC_API_KEY`가 있으면 Claude API를 부르고, 둘 다 없으면 `feedback.source`가 항상 `TEMPLATE`입니다. 지시문(`FeedbackGenerator.INSTRUCTIONS`)을 고치면
 `PROMPT_VERSION`을 올립니다. 테스트는 `src/test/resources/config/application.yml`에서 키를 비워 실제 API를 부르지 않습니다.
 
 ## 파일 업로드

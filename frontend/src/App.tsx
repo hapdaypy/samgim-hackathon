@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode, RefObject } from 'react'
 import { checkVideo, MAX_VIDEO_SECONDS, PoseError, readFirstPose, readPoses } from './pose-analysis'
 import type { AnalysisProgress, FirstPose, PoseTrack } from './pose-analysis'
 import { analyzeExercise, describe, directionNames, exerciseNames, exercisePlan, levelNames, metricNames, painParts, painTimings, phaseName, summarize, thresholds, toRequest, valueText } from './imbalance'
-import type { Analysis, AnalysisSummary, Direction, Exercise, Issue, Level, Measurement, Pain, PainPart, PainTiming, Problem } from './imbalance'
+import type { Analysis, AnalysisSummary, Direction, Exercise, Feedback, Issue, Level, Measurement, Pain, PainPart, PainTiming, Problem } from './imbalance'
 import { ApiError, createAnalysis, getAnalysis, listAnalyses } from './analysis-api'
 import { acceptLabel, answering, answers, answersLeft, approved, callReviewable, callStatusNames, clipSeconds, coaches, coachList, creditCost, creditText, ended, kindLabel, memberName, needsReply, openCall, priceMissing, refunded, requestLabel, reviewable, sameClip, sportText, threadLabel } from './model'
 import type { ActiveCall, AnalysisRef, AutoMatch, CallDraft, CallRequest, CallStatus, Clip, Coach, Coaching, Matching as MatchingView, Member, Report, Review, Thread, TrainerRequest } from './model'
@@ -385,6 +385,18 @@ function MeasurementRow({m,exercise,repCount,open,toggle,scene}: {m:Measurement;
     {open&&<div id={id} className="grid items-center gap-5 px-5 pb-6 sm:grid-cols-[220px_minmax(0,1fr)] sm:px-6"><PostureFigure exercise={exercise} issues={[m]} className="mx-auto w-full max-w-[220px] rounded-2xl bg-page p-2"/><div><dl className="divide-y divide-line text-[15px]">{[['측정한 순간',phaseName(m.phase,exercise)],['치우친 정도',measureUnit(m)],['나타난 횟수',m.direction?`${repCount}회 중 ${m.affectedReps}회`:'기준을 넘지 않았어요'],['균형 기준',m.unit==='PERCENT'?`${percentBase(m)}의 ${thresholds.PERCENT.slight}% 미만`:`${thresholds.DEGREE.slight}° 미만`]].map(([k,v])=><div key={k} className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-2.5"><dt className="text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>{scene&&<div className="mt-3"><Button kind="secondary" onClick={scene}><Icon name="play" size={15}/>{timeLabel(m.timeMs/1000)} 장면 보기</Button></div>}</div></div>}
   </li>
 }
+function FeedbackDetail({feedback}: {feedback:Feedback}) {
+  const {good,focus,tips,accessory}=feedback, ai=feedback.source==='LLM'
+  const part=(title:string,body:ReactNode)=><div><h3 className="text-base font-bold">{title}</h3>{body}</div>, text='mt-1.5 text-base leading-relaxed text-[#dbe4f4]'
+  // 기본 문장의 focus는 summary와 같은 말이라 AI가 쓴 것만 보여줘요.
+  return <div className="mt-7 max-w-[560px] space-y-5 border-t border-white/15 pt-6">
+    {ai&&<p className="w-fit rounded-md bg-[#dfe7ff] px-2.5 py-1 text-[13px] font-extrabold text-brand-dark">AI 피드백</p>}
+    {good&&part('잘한 점',<p className={text}>{good}</p>)}
+    {ai&&focus&&part('먼저 볼 것',<p className={text}>{focus.text}</p>)}
+    {part('다음에 이렇게 해 보세요',<ul className="mt-2 space-y-2">{tips.map(t=><li key={t} className="flex gap-2.5 text-base leading-relaxed text-[#dbe4f4]"><Icon name="check" size={18} className="mt-1 shrink-0 text-[#7ee2b8]"/>{t}</li>)}</ul>)}
+    {accessory&&part('추천 보조 운동',<div className="mt-2 rounded-xl bg-white/10 p-4"><strong className="text-[17px]">{accessory.name}</strong><p className="mt-1 text-[15px] leading-relaxed text-[#dbe4f4]">{accessory.how}</p></div>)}
+  </div>
+}
 function Result({report, threads, send, call}: {report:Report; threads:Thread[]; send:(coach:number)=>void; call:(coach:number)=>void}) {
   const [sending,setSending]=useState(false)
   const {exercise,measurements,feedback}=report
@@ -399,9 +411,10 @@ function Result({report, threads, send, call}: {report:Report; threads:Thread[];
   return <><Title title={`${exerciseNames[exercise]} 측정 결과`} desc={`${dateText(report.createdAt)}, ${report.repCount}회 반복`}><Button onClick={()=>setSending(true)}><Icon name="send" size={17}/>트레이너에게 보내기</Button></Title>
     {sending&&<CoachPicker result={report} threads={threads} close={()=>setSending(false)} choose={id=>{setSending(false);send(id)}} call={id=>{setSending(false);call(id)}}/>}
     {!!report.warnings?.length&&<p className="mb-4 rounded-xl bg-[#fff3dc] p-4 text-[15px] text-[#704600]">{report.warnings.join(' ')}</p>}
+    {report.notices?.map(n=><p key={n.code} className="mb-4 rounded-xl bg-[#fff3dc] p-4 text-[15px] font-semibold text-[#704600]">{n.text}</p>)}
     <section className="mb-5 grid items-center gap-x-8 gap-y-5 rounded-[24px] bg-navy p-6 text-white sm:p-8 md:grid-cols-[minmax(0,1fr)_260px]">
-      <div><h2 className="text-[34px] leading-tight font-extrabold tracking-[-.045em] sm:text-[42px]">{verdict}</h2><p className="mt-3 max-w-[560px] text-lg leading-relaxed text-[#dbe4f4]">{feedback.summary}</p>
-        <h3 className="mt-7 text-base font-bold">다음에 이렇게 해 보세요</h3><ul className="mt-2.5 space-y-2">{feedback.tips.map(t=><li key={t} className="flex max-w-[560px] gap-2.5 text-base leading-relaxed text-[#dbe4f4]"><Icon name="check" size={18} className="mt-1 shrink-0 text-[#7ee2b8]"/>{t}</li>)}</ul></div>
+      <div><h2 className="text-[34px] leading-tight font-extrabold tracking-[-.045em] sm:text-[42px]">{verdict}</h2><p className="mt-3 max-w-[560px] text-lg leading-relaxed text-[#dbe4f4]">{feedback.summary}</p>{feedback.comparison&&<p className="mt-2 max-w-[560px] text-base font-semibold text-[#a9bdf5]">{feedback.comparison.text}</p>}
+        <FeedbackDetail feedback={feedback}/></div>
       <PostureFigure exercise={exercise} issues={measurements} className="mx-auto w-full max-w-[260px] rounded-2xl bg-white p-3"/>
     </section>
     <div className={hasScene?'grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px]':'mx-auto max-w-4xl'}>

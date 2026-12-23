@@ -2,13 +2,13 @@
 
 측정 결과를 설명하는 문장을 LLM으로 만든다. 새 주소는 없고 [2번](02-analysis.md)의 `POST /analyses`와 `GET /analyses/{id}`에 필드를 더한다. **서버에 구현됐다.** 이 문서와 2번이 다르면 이 문서를 따른다.
 
-지금 서버에는 LLM이 연결돼 있지 않아 항상 기본 문장(`TEMPLATE`)이 나온다.
+OpenAI와 Claude를 지원하고 키가 있는 쪽을 쓴다. 둘 다 있으면 OpenAI다. 키가 없는 서버에서는 항상 기본 문장(`TEMPLATE`)이 나온다.
 
 ## 결정한 것
 
 | 항목 | 결정 |
 |---|---|
-| 모델 | Claude Opus 5.6(`claude-opus-5-6`)으로 시작한다. 같은 측정값으로 Haiku 5.5와 비교해 차이가 작으면 바꾼다 |
+| 모델 | OpenAI `gpt-6.3-astra`로 시작한다. 생각 정도(`reasoning.effort`)는 `low`다. 비용을 줄이려면 `gpt-6.2-sol`과 비교한다. Claude를 쓰면 Claude Opus 5.6(`claude-opus-5-6`)이다 |
 | 답변 내용 | 잘한 점, 가장 먼저 고칠 것 1개, 다음 세트에서 해볼 동작, 보조 운동 1개 |
 | 지난 기록 | 같은 종목의 직전 기록과 비교한다 |
 | 통증 | LLM에 보내지 않는다. 통증을 기록했으면 LLM을 부르지 않고 서버의 고정 문구를 쓴다. 심하면(7 이상) 중단 문구도 보여준다 |
@@ -323,7 +323,8 @@
 ## 구현 메모 (Spring Boot)
 
 - `FeedbackGenerator`의 구현을 `ClaudeFeedbackGenerator`로 추가한다. 공식 SDK `com.anthropic:anthropic-java`를 쓴다. `Input`과 `Output`은 이 문서의 형식으로 바꾼다.
-- 환경 변수: `ANTHROPIC_API_KEY`(없으면 지금처럼 `UnconfiguredFeedbackGenerator`), `FEEDBACK_MODEL`(기본 `claude-opus-5-6`). 키는 저장소와 로그에 남기지 않는다.
+- OpenAI는 `OpenAiFeedbackGenerator`가 Responses API를 부른다. 답변을 OpenAI에 저장하지 않게 `store`를 끈다. 답변 형식과 검사는 Claude와 같다.
+- 환경 변수: `OPENAI_API_KEY`, `OPENAI_MODEL`(기본 `gpt-6.3-astra`), `ANTHROPIC_API_KEY`, `FEEDBACK_MODEL`(기본 `claude-opus-5-6`). 키가 모두 없으면 `UnconfiguredFeedbackGenerator`를 쓴다. 키는 저장소와 로그에 남기지 않는다.
 - 노력 수준(effort)은 `low`로 시작한다. Opus 5.6은 생각 과정을 끌 수 없고 그 토큰도 `max_tokens`에 들어가므로 `max_tokens`는 4000으로 둔다. `temperature`는 보내지 않는다.
 - 전체 제한은 지금의 15초를 유지한다. SDK 기본 재시도와 시간 제한이 이보다 길므로 재시도는 0, 제한은 15초로 맞춘다.
 - 한도 확인과 지난 기록 조회는 LLM 호출 **전에** 짧게 끝내고 DB 연결을 돌려준다. 저장만 트랜잭션으로 묶는다.
