@@ -16,19 +16,19 @@ export type Analysis = { id: number; exercise: Exercise; repCount: number; overa
 export type Issue = Pick<Measurement, 'metric' | 'phase' | 'level' | 'direction'>
 export type AnalysisSummary = Pick<Analysis, 'id' | 'exercise' | 'repCount' | 'overallLevel' | 'pain' | 'createdAt'> & { issues: Issue[] }
 
-export const ANALYZER_VERSION = '1.0'
+export const ANALYZER_VERSION = '1.1'
 export const metricUnit: Record<Metric, Unit> = { SHOULDER_TILT: 'DEGREE', PELVIS_TILT: 'DEGREE', PELVIS_SHIFT: 'PERCENT', KNEE_INWARD_DIFF: 'DEGREE', WRIST_HEIGHT_DIFF: 'PERCENT', ELBOW_ANGLE_DIFF: 'DEGREE' }
 const metricRange: Record<Metric, number> = { SHOULDER_TILT: 90, PELVIS_TILT: 90, PELVIS_SHIFT: 200, KNEE_INWARD_DIFF: 90, WRIST_HEIGHT_DIFF: 200, ELBOW_ANGLE_DIFF: 180 }
 export const thresholds: Record<Unit, { slight: number; notable: number }> = { DEGREE: { slight: 5, notable: 10 }, PERCENT: { slight: 10, notable: 20 } }
 export const exercisePlan: Record<Exercise, { phases: Phase[]; metrics: Metric[] }> = {
   SQUAT: { phases: ['BOTTOM'], metrics: ['SHOULDER_TILT', 'PELVIS_TILT', 'PELVIS_SHIFT', 'KNEE_INWARD_DIFF'] },
   DEADLIFT: { phases: ['LIFT_OFF', 'LOCKOUT'], metrics: ['SHOULDER_TILT', 'PELVIS_TILT', 'PELVIS_SHIFT'] },
-  BENCH_PRESS: { phases: ['BOTTOM', 'ASCENT_MID'], metrics: ['WRIST_HEIGHT_DIFF', 'ELBOW_ANGLE_DIFF'] },
+  BENCH_PRESS: { phases: ['BOTTOM', 'ASCENT_MID'], metrics: ['WRIST_HEIGHT_DIFF'] },
 }
 
 /* ---------- 측정 (브라우저) ----------
  * 스쿼트는 prototype/measure.js를 그대로 복사한 measure.js로 계산한다. 고칠 때는 두 파일을 함께 바꾼다.
- * 데드리프트와 벤치프레스는 명세의 '종목별 측정 기준'을 보고 옮긴 것이고 아직 실제 영상으로 시험하지 않았다. */
+ * 데드리프트와 벤치프레스는 명세의 '종목별 측정 기준'을 따른다. 시작 자세부터 기울어진 것도 불균형으로 보므로 기준 자세를 빼지 않는다. */
 export type Landmark = { x: number; y: number; visibility?: number }
 export type Frame = { timeMs: number; landmarks: Landmark[] | null; people: number }
 export type Rep = Partial<Record<Phase, { timeMs: number; values: Partial<Record<Metric, number>> }>>
@@ -50,9 +50,6 @@ export function median(values: number[]) {
 }
 const degrees = (radians: number) => radians * 180 / Math.PI
 const center = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
-const angleBetween = (a: Pt, b: Pt) => Math.abs(degrees(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)))
-const minus = (a: Pt, b: Pt) => ({ x: a.x - b.x, y: a.y - b.y })
-const rules = { SQUAT: { start: .2 }, DEADLIFT: { start: .15 }, BENCH_PRESS: { start: .4 } }
 
 // measure.js가 돌려주는 문장을 화면에서 쓰는 이유와 해결 방법으로 바꾼다.
 const squatProblems: [string, Problem][] = [
@@ -74,102 +71,134 @@ function measureSquat(frames: Frame[], video: { width: number; height: number; m
   const reps = result.reps.slice(0, 30).map(({ timeMs, adjusted }): Rep => ({ BOTTOM: { timeMs, values: Object.fromEntries(exercisePlan.SQUAT.metrics.map(m => [m, round(Math.max(-metricRange[m], Math.min(metricRange[m], adjusted[m]!)), 2)])) } }))
   return { ok: true, reps, warnings: result.warnings.length ? ['카메라나 몸이 10° 넘게 기울어 있어서 결과가 덜 정확할 수 있어요.'] : [] }
 }
-export function analyzeExercise(exercise: Exercise, frames: Frame[], { width, height, mirrored }: { width: number; height: number; mirrored: boolean }): MeasureResult {
-  if (exercise === 'SQUAT') return measureSquat(frames, { width, height, mirrored })
-  const bench = exercise === 'BENCH_PRESS'
-  const needed = bench ? [11, 12, 13, 14, 15, 16] : [11, 12, 23, 24, 25, 26, 27, 28]
+type Video = { width: number; height: number; mirrored: boolean }
+type Pose = { timeMs: number; p: Pt[] }
+/** 필요한 관절이 모두 보이는 장면만 픽셀 좌표로 바꾼다. 좌우 반전도 여기서 바로잡는다. */
+function readBody(frames: Frame[], needed: number[], fix: string, { width, height, mirrored }: Video): { poses: Pose[]; problems: Problem[] } {
   const problems: Problem[] = []
   const seen = frames.filter(f => f.landmarks && needed.every(i => isVisible(f.landmarks![i])))
-  if (!frames.length || seen.length / frames.length < .8) problems.push({ reason: '관절이 잘 보이지 않는 장면이 많아요.', fix: bench ? '벤치 발 쪽에서 양쪽 어깨, 팔꿈치, 손목이 모두 나오게 찍어 주세요.' : '밝은 곳에서 어깨부터 발목까지 모두 나오게 찍어 주세요.' })
+  if (!frames.length || seen.length / frames.length < .8) problems.push({ reason: '관절이 잘 보이지 않는 장면이 많아요.', fix })
   if (frames.filter(f => f.people > 1).length / Math.max(1, frames.length) > .1) problems.push({ reason: '화면에 여러 사람이 잡혔어요.', fix: '운동하는 사람만 나오도록 자리를 옮겨 찍어 주세요.' })
-  if (problems.length) return { ok: false, problems }
-
-  let poses = seen.map(f => {
+  return { problems, poses: seen.map(f => {
     const points = f.landmarks!.map(p => ({ x: (mirrored ? 1 - p.x : p.x) * width, y: p.y * height }))
     return { timeMs: f.timeMs, p: mirrored ? swapSides(points) : points }
-  })
-  const signalOf = (p: Pt[]) => bench ? center(p[11], p[12]).y - center(p[15], p[16]).y : center(p[27], p[28]).y - center(p[23], p[24]).y
-  const raw = poses.map(f => signalOf(f.p))
-  const signal = raw.map((_, i) => median(raw.slice(Math.max(0, i - 2), i + 3)))
-  const high = [...signal].sort((a, b) => a - b)[Math.floor(signal.length * .9)]
-  const drop = rules[exercise].start
-  const first = signal.findIndex(v => v < high * (1 - drop))
+  }) }
+}
+const smooth = (raw: number[]) => raw.map((_, i) => median(raw.slice(Math.max(0, i - 2), i + 3)))
+const percentile = (values: number[], p: number) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) * p)]
+const noReps: Problem = { reason: '끝까지 마친 반복이 0회예요.', fix: '한 영상에서 1회 이상 끝까지 반복해 주세요.' }
+/** index 앞뒤로 신호가 비슷한 장면의 범위 */
+function around(signal: number[], index: number, from: number, to: number, tolerance: number) {
+  let a = index, b = index
+  while (a > from && Math.abs(signal[a - 1] - signal[index]) <= tolerance) a--
+  while (b < to && Math.abs(signal[b + 1] - signal[index]) <= tolerance) b++
+  return [a, b]
+}
+function readMoment(poses: Pose[], [a, b]: number[], metrics: Metric[], measure: (metric: Metric, p: Pt[]) => number) {
+  const group = poses.slice(a, b + 1)
+  return { timeMs: Math.round(group[group.length >> 1].timeMs), values: Object.fromEntries(metrics.map(m => [m, round(Math.max(-metricRange[m], Math.min(metricRange[m], median(group.map(f => measure(m, f.p))))), 2)])) }
+}
+
+function measureDeadlift(frames: Frame[], video: Video): MeasureResult {
+  const body = readBody(frames, [11, 12, 23, 24, 25, 26, 27, 28], '밝은 곳에서 어깨부터 발목까지 모두 나오게 찍어 주세요.', video)
+  if (body.problems.length) return { ok: false, problems: body.problems }
+  let { poses } = body
+  // 엉덩이는 숙여도 높이가 조금만 변해서 어깨~발목 거리로 반복을 찾는다.
+  const signal = smooth(poses.map(({ p }) => center(p[27], p[28]).y - center(p[11], p[12]).y))
+  const high = percentile(signal, .9), first = signal.findIndex(v => v < high * .85)
   const still = signal.map((_, i) => i).filter(i => (first < 0 || i < first) && signal[i] >= high * .9)
-  const noBaseline: Problem = { reason: '첫 동작 전에 기준 자세가 없어요.', fix: bench ? '바를 든 채 팔을 다 편 자세로 1~2초 있다가 시작해 주세요.' : '바로 선 자세로 1~2초 있다가 시작해 주세요.' }
-  if (high <= 0 || !still.length || poses[still.at(-1)!].timeMs - poses[still[0]].timeMs < 500) return { ok: false, problems: [noBaseline] }
+  if (high <= 0 || !still.length || poses[still.at(-1)!].timeMs - poses[still[0]].timeMs < 500) return { ok: false, problems: [{ reason: '첫 동작 전에 기준 자세가 없어요.', fix: '바로 선 자세로 1~2초 있다가 시작해 주세요.' }] }
   const base = median(still.map(i => signal[i]))
 
-  const warnings: string[] = []
-  if (!bench) {
-    const mid = (a: number, b: number): Pt => ({ x: median(still.map(i => center(poses[i].p[a], poses[i].p[b]).x)), y: median(still.map(i => center(poses[i].p[a], poses[i].p[b]).y)) })
-    const ankle = mid(27, 28), hip = mid(23, 24), shoulder = mid(11, 12)
-    const shoulderWidth = median(still.map(i => Math.abs(poses[i].p[12].x - poses[i].p[11].x)))
-    if (shoulderWidth < .5 * Math.abs(hip.y - shoulder.y)) return { ok: false, problems: [{ reason: '옆에서 찍은 영상이에요.', fix: '카메라를 몸 뒤쪽 가운데에 두고 다시 찍어 주세요.' }] }
-    const lean = Math.atan2(hip.x - ankle.x, ankle.y - hip.y)
-    if (Math.abs(degrees(lean)) > 10) warnings.push('카메라나 몸이 10° 넘게 기울어 있어서 결과가 덜 정확할 수 있어요.')
-    const cos = Math.cos(-lean), sin = Math.sin(-lean)
-    poses = poses.map(f => ({ ...f, p: f.p.map(({ x, y }) => ({ x: x * cos - y * sin, y: x * sin + y * cos })) }))
-  }
+  // 천천히 숙이기 시작한 장면이 섞이지 않게 처음 0.5초만 선 자세로 쓴다.
+  const stand = still.filter(i => poses[i].timeMs - poses[still[0]].timeMs <= 500)
+  const mid = (a: number, b: number): Pt => ({ x: median(stand.map(i => center(poses[i].p[a], poses[i].p[b]).x)), y: median(stand.map(i => center(poses[i].p[a], poses[i].p[b]).y)) })
+  const ankle = mid(27, 28), hip = mid(23, 24), shoulder = mid(11, 12)
+  const shoulderWidth = median(stand.map(i => Math.abs(poses[i].p[12].x - poses[i].p[11].x)))
+  if (shoulderWidth < .5 * Math.abs(hip.y - shoulder.y)) return { ok: false, problems: [{ reason: '옆에서 찍은 영상이에요.', fix: '카메라를 몸 뒤쪽 가운데에 두고 다시 찍어 주세요.' }] }
+  const lean = Math.atan2(hip.x - ankle.x, ankle.y - hip.y)
+  const warnings = Math.abs(degrees(lean)) > 10 ? ['카메라나 몸이 10° 넘게 기울어 있어서 결과가 덜 정확할 수 있어요.'] : []
+  const cos = Math.cos(-lean), sin = Math.sin(-lean)
+  poses = poses.map(f => ({ ...f, p: f.p.map(({ x, y }) => ({ x: x * cos - y * sin, y: x * sin + y * cos })) }))
 
-  const rear = median(still.map(i => poses[i].p[12].x - poses[i].p[11].x)) > 0
+  const rear = median(stand.map(i => poses[i].p[12].x - poses[i].p[11].x)) > 0
   function measure(metric: Metric, p: Pt[]) {
-    const [ls, rs, le, re, lw, rw, lh, rh, lk, rk, la, ra] = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map(i => p[i])
-    const shoulder = Math.hypot(rs.x - ls.x, rs.y - ls.y) || 1
     const tilt = (r: Pt, l: Pt) => degrees(Math.atan2(r.y - l.y, Math.abs(r.x - l.x)))
-    const inward = (hip: Pt, knee: Pt, ankle: Pt, right: boolean) => {
-      const line = minus(ankle, hip), leg = minus(knee, hip)
-      const onLine = hip.x + line.x * (leg.y / (line.y || 1e-6))
-      const toCenter = right === rear ? onLine - knee.x : knee.x - onLine
-      return Math.sign(toCenter) * angleBetween(line, leg)
-    }
-    switch (metric) {
-      case 'SHOULDER_TILT': return tilt(rs, ls)
-      case 'PELVIS_TILT': return tilt(rh, lh)
-      case 'PELVIS_SHIFT': return (rear ? -1 : 1) * (center(la, ra).x - center(lh, rh).x) / shoulder * 100
-      case 'KNEE_INWARD_DIFF': return inward(rh, rk, ra, true) - inward(lh, lk, la, false)
-      case 'WRIST_HEIGHT_DIFF': return (rw.y - lw.y) / shoulder * 100
-      case 'ELBOW_ANGLE_DIFF': return angleBetween(minus(ls, le), minus(lw, le)) - angleBetween(minus(rs, re), minus(rw, re))
-    }
+    if (metric === 'SHOULDER_TILT') return tilt(p[12], p[11])
+    if (metric === 'PELVIS_TILT') return tilt(p[24], p[23])
+    // 숙이면 어깨너비가 좁게 보여 값이 부풀려지므로 선 자세의 어깨너비로 나눈다.
+    return (rear ? -1 : 1) * (center(p[27], p[28]).x - center(p[23], p[24]).x) / shoulderWidth * 100
   }
-  const { metrics } = exercisePlan[exercise]
-  const reference = Object.fromEntries(metrics.map(m => [m, median(still.map(i => measure(m, poses[i].p)))])) as Record<Metric, number>
 
   const spans: { start: number; end: number }[] = []
   let start = -1, returned = true
   signal.forEach((v, i) => {
-    if (returned && v < base * (1 - drop)) {
-      if (exercise === 'DEADLIFT' && start >= 0) spans.push({ start, end: i - 1 })
+    if (returned && v < base * .85) {
+      if (start >= 0) spans.push({ start, end: i - 1 })
       start = i; returned = false
-    } else if (!returned && v >= base * .9) {
-      returned = true
-      if (exercise !== 'DEADLIFT') { spans.push({ start, end: i }); start = -1 }
-    }
+    } else if (!returned && v >= base * .9) returned = true
   })
-  if (exercise === 'DEADLIFT' && start >= 0 && returned) spans.push({ start, end: signal.length - 1 })
-  if (spans.length < 1) return { ok: false, problems: [{ reason: `끝까지 마친 반복이 ${spans.length}회예요.`, fix: '한 영상에서 1회 이상 끝까지 반복해 주세요.' }] }
+  if (start >= 0 && returned) spans.push({ start, end: signal.length - 1 })
+  if (!spans.length) return { ok: false, problems: [noReps] }
 
   const extreme = (from: number, to: number, sign: 1 | -1) => { let best = from; for (let i = from; i <= to; i++) if (sign * signal[i] > sign * signal[best]) best = i; return best }
-  function around(index: number, from: number, to: number) {
-    let a = index, b = index
-    while (a > from && Math.abs(signal[a - 1] - signal[index]) <= base * .03) a--
-    while (b < to && Math.abs(signal[b + 1] - signal[index]) <= base * .03) b++
-    return [a, b]
-  }
+  const { metrics } = exercisePlan.DEADLIFT
   const reps = spans.slice(0, 30).map(({ start, end }): Rep => {
-    const read = ([a, b]: number[]) => {
-      const group = poses.slice(a, b + 1)
-      return { timeMs: Math.round(group[group.length >> 1].timeMs), values: Object.fromEntries(metrics.map(m => {
-        const value = median(group.map(f => measure(m, f.p))) - reference[m]
-        return [m, round(Math.max(-metricRange[m], Math.min(metricRange[m], value)), 2)]
-      })) }
-    }
-    const low = extreme(start, end, -1), bottom = read(around(low, start, end))
-    if (exercise === 'DEADLIFT') return { LIFT_OFF: bottom, LOCKOUT: read(around(extreme(low, end, 1), low + 1, end)) }
-    let middle = low
-    while (middle < end && signal[middle] < (base + signal[low]) / 2) middle++
-    return { BOTTOM: bottom, ASCENT_MID: read([Math.max(low + 1, middle - 2), Math.min(poses.length - 1, middle + 2)]) }
+    const low = extreme(start, end, -1)
+    return { LIFT_OFF: readMoment(poses, around(signal, low, start, end, base * .03), metrics, measure), LOCKOUT: readMoment(poses, around(signal, extreme(low, end, 1), low + 1, end, base * .03), metrics, measure) }
   })
   return { ok: true, reps, warnings }
+}
+
+/* 벤치프레스는 머리 쪽에서 찍어 얼굴과 어깨가 가려진다. 자세 모델은 이 모습을 거의 인식하지 못해 손만 찾아 바의 기울기를 잰다. */
+const OUT_OF_TOP = .01
+/** 장면마다 찾은 손목을 왼손(15)·오른손(16) 관절로 바꾼다. 머리 쪽에서 찍으므로 화면 왼쪽이 몸의 왼쪽이다.
+ * 화면 위로 나간 손은 위쪽 끝에 있는 것으로 본다. 실제보다 낮게 잡으므로 기울기가 부풀려지지는 않는다. */
+export function handsToLandmarks(hands: Pt[][]): (Landmark[] | null)[] {
+  let last: Pt[] | undefined
+  return hands.map(found => {
+    let pair: Pt[] | undefined
+    if (found.length >= 2) { const sorted = [...found].sort((a, b) => a.x - b.x); pair = [sorted[0], sorted.at(-1)!] }
+    else if (last) {
+      const [l, r] = last, hand = found[0], isLeft = !!hand && Math.abs(hand.x - l.x) < Math.abs(hand.x - r.x)
+      const keep = (seen: boolean, before: Pt) => seen ? hand : before.y < .2 ? { x: before.x, y: OUT_OF_TOP } : undefined
+      const left = keep(!!hand && isLeft, l), right = keep(!!hand && !isLeft, r)
+      if (left && right) pair = [left, right]
+    }
+    if (!pair) return null
+    last = pair
+    const landmarks: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0, y: 0, visibility: 0 }))
+    pair.forEach(({ x, y }, i) => { landmarks[15 + i] = { x, y: Math.max(OUT_OF_TOP, y), visibility: 1 } })
+    return landmarks
+  })
+}
+function measureBench(frames: Frame[], video: Video): MeasureResult {
+  const { poses, problems } = readBody(frames, [15, 16], '벤치 머리 쪽에서, 팔을 다 폈을 때도 양손이 화면 안에 있게 찍어 주세요.', video)
+  if (problems.length) return { ok: false, problems }
+  const grip = (p: Pt[]) => Math.hypot(p[16].x - p[15].x, p[16].y - p[15].y) || 1
+  const height = smooth(poses.map(({ p }) => center(p[15], p[16]).y))
+  const top = percentile(height, .05), range = percentile(height, .95) - top
+  if (range < .15 * median(poses.map(({ p }) => grip(p)))) return { ok: false, problems: [noReps] }
+  const depth = height.map(v => (v - top) / range) // 0 = 팔을 다 편 높이, 1 = 가장 내린 높이
+
+  const { metrics } = exercisePlan.BENCH_PRESS, measure = (_: Metric, p: Pt[]) => (p[16].y - p[15].y) / grip(p) * 100
+  const reps: Rep[] = []
+  let low = -1, from = 0
+  depth.forEach((d, i) => {
+    if (d > .75 && (low < 0 || d > depth[low])) low = i
+    if (low < 0 || d >= .25) return
+    let middle = low
+    while (depth[middle] >= .5) middle++
+    reps.push({ BOTTOM: readMoment(poses, around(depth, low, from, middle - 1, .05), metrics, measure), ASCENT_MID: readMoment(poses, [Math.max(low + 1, middle - 2), Math.min(i, middle + 2)], metrics, measure) })
+    from = i; low = -1
+  })
+  if (!reps.length) return { ok: false, problems: [noReps] }
+  const cut = poses.some(({ p }) => Math.min(p[15].y, p[16].y) <= OUT_OF_TOP * video.height)
+  return { ok: true, reps: reps.slice(0, 30), warnings: cut ? ['손이 화면 위로 나간 장면이 있어서 실제보다 덜 치우친 것으로 나올 수 있어요.'] : [] }
+}
+
+export function analyzeExercise(exercise: Exercise, frames: Frame[], video: Video): MeasureResult {
+  return { SQUAT: measureSquat, DEADLIFT: measureDeadlift, BENCH_PRESS: measureBench }[exercise](frames, video)
 }
 export function toRequest(exercise: Exercise, reps: Rep[], pain?: Pain): AnalysisRequest {
   const { phases, metrics } = exercisePlan[exercise]
@@ -177,7 +206,7 @@ export function toRequest(exercise: Exercise, reps: Rep[], pain?: Pain): Analysi
 }
 
 /* ---------- 판정 (서버와 같은 규칙) ----------
- * 서버가 없는 체험 화면에서만 쓴다. 서버가 연결되면 응답을 그대로 보여준다. */
+ * 화면은 서버의 응답을 그대로 보여준다. evaluate는 서버와 규칙이 같은지 테스트로 확인할 때만 쓴다. */
 export function round(value: number, digits: number) {
   const scale = 10 ** digits
   return Math.sign(value) * Math.floor(Math.abs(value) * scale + .5 + 1e-9) / scale || 0

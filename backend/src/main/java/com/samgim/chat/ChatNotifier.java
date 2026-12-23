@@ -28,22 +28,24 @@ class ChatNotifier {
 
     @TransactionalEventListener
     void on(ChatNotice.ThreadUpdated notice) {
-        executor.execute(() -> {
-            var thread = reader.thread(notice.threadId());
-            if (canSee(notice.userId(), thread)) {
-                connections.send(notice.userId(), "THREAD_UPDATED", thread);
-            }
-        });
+        executor.execute(() -> reader.findThread(notice.threadId())
+                .filter(thread -> canSee(notice.userId(), thread))
+                .ifPresent(thread -> connections.send(notice.userId(), "THREAD_UPDATED", thread)));
     }
 
     @TransactionalEventListener
     void on(ChatNotice.MessageCreated notice) {
-        executor.execute(() -> {
-            if (canSee(notice.recipientId(), reader.thread(notice.threadId()))) {
-                connections.send(notice.recipientId(), "MESSAGE_CREATED",
-                        new Created(notice.threadId(), reader.message(notice.messageId())));
-            }
-        });
+        executor.execute(() -> reader.findThread(notice.threadId())
+                .filter(thread -> canSee(notice.recipientId(), thread))
+                .flatMap(thread -> reader.findMessage(notice.messageId()))
+                .ifPresent(message -> connections.send(notice.recipientId(), "MESSAGE_CREATED",
+                        new Created(notice.threadId(), message))));
+    }
+
+    @TransactionalEventListener
+    void on(ChatNotice.ThreadRemoved notice) {
+        executor.execute(() -> connections.send(notice.userId(), "THREAD_REMOVED",
+                new ThreadRemoved(notice.threadId())));
     }
 
     private void send(ChatNotice.Inbox notice) {
@@ -66,13 +68,14 @@ class ChatNotifier {
                 new Removed(InboxKind.FEEDBACK, notice.threadId()));
     }
 
-    /** 보내기를 기다리는 사이에 거절·취소됐으면 트레이너는 더 이상 대화를 볼 수 없다. */
+    /** 보내기를 기다리는 사이에 거절·취소·만료됐으면 트레이너는 더 이상 대화를 볼 수 없다. */
     private static boolean canSee(long userId, ThreadResponse thread) {
-        return userId == thread.member().id()
-                || thread.status() != ThreadStatus.DECLINED && thread.status() != ThreadStatus.CANCELED;
+        return userId == thread.member().id() || !thread.status().isHiddenFromTrainer();
     }
 
     private record Created(long threadId, MessageResponse message) {}
 
     private record Removed(InboxKind kind, long id) {}
+
+    private record ThreadRemoved(long threadId) {}
 }

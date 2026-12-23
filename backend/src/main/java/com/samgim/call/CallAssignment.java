@@ -37,14 +37,23 @@ class CallAssignment {
     @Column(name = "responded_at")
     private Instant respondedAt;
 
+    /** 배정할 때의 트레이너 가격. */
+    @Column(nullable = false)
+    private int credits;
+
     protected CallAssignment() {}
 
-    CallAssignment(long callRequestId, long trainerId, Instant assignedAt, Instant expiresAt) {
+    CallAssignment(long callRequestId, long trainerId, int credits, Instant assignedAt, Instant expiresAt) {
         this.callRequestId = callRequestId;
         this.trainerId = trainerId;
         this.status = AssignmentStatus.PENDING;
         this.assignedAt = assignedAt;
         this.expiresAt = expiresAt;
+        this.credits = credits;
+    }
+
+    int credits() {
+        return credits;
     }
 
     long id() {

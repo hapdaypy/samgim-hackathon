@@ -2,6 +2,8 @@ package com.samgim.call;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
 
 import com.samgim.common.Exercise;
 import jakarta.persistence.Column;
@@ -59,6 +61,13 @@ class CallRequest {
     @Column(name = "ended_at")
     private Instant endedAt;
 
+    @Column(name = "client_request_id")
+    private UUID clientRequestId;
+
+    /** 회원이 보낸 credits 그대로. 이 기능 전의 요청은 null이다. */
+    @Column(name = "requested_credits")
+    private Integer requestedCredits;
+
     protected CallRequest() {}
 
     CallRequest(long memberId, CreateCallRequest request, Instant now, Duration lifetime) {
@@ -71,6 +80,21 @@ class CallRequest {
         this.analysisId = request.analysisId();
         this.requestedAt = now;
         this.expiresAt = now.plus(lifetime);
+        this.clientRequestId = UUID.fromString(request.clientRequestId());
+        this.requestedCredits = request.credits();
+    }
+
+    /** 같은 clientRequestId로 다시 보낸 본문이 처음과 같은지 본다. */
+    boolean isSameAs(CreateCallRequest request) {
+        return mode == request.mode() && Objects.equals(trainerId, request.trainerId())
+                && exercise == request.exercise() && Objects.equals(analysisId, request.analysisId())
+                && Objects.equals(message, request.message())
+                && Objects.equals(requestedCredits, request.credits());
+    }
+
+    /** 자동 매칭에서 배정할 수 있는 가장 비싼 가격. */
+    int maxPrice() {
+        return requestedCredits == null ? 0 : requestedCredits;
     }
 
     long id() {

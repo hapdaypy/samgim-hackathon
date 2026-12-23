@@ -52,8 +52,8 @@ record TrainerProfileRequest(
     }
 
     private static void validatePrice(String field, Integer price, List<FieldError> errors) {
-        if (price != null && (price < MIN_PRICE || price > MAX_PRICE)) {
-            errors.add(new FieldError(field, "가격은 1,000원 이상 1,000,000원 이하여야 합니다."));
+        if (price != null && price != 0 && (price < MIN_PRICE || price > MAX_PRICE)) {
+            errors.add(new FieldError(field, "가격은 0원(무료) 또는 1,000원 이상 1,000,000원 이하여야 합니다."));
         }
     }
 }

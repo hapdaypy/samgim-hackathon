@@ -21,7 +21,7 @@
 | POST | `/feedback-threads/{threadId}/close` | 회원이 직접 종료 | 요청한 회원 |
 
 - 통화 요청까지 합친 트레이너 요청함은 [4번](04-call-request.md#get-trainersmerequests)에 있다.
-- **대화 참여자**: 요청한 회원은 모든 상태에서, 담당 트레이너는 `REQUESTED`, `WAITING_ANSWER`, `ANSWERED`, `CLOSED`일 때다. 트레이너는 수락하기 전에도 상세와 메시지(영상 포함)를 보고 수락·거절을 정한다. `DECLINED`, `CANCELED`인 대화는 트레이너가 볼 수 없다.
+- **대화 참여자**: 요청한 회원은 모든 상태에서, 담당 트레이너는 `REQUESTED`, `WAITING_ANSWER`, `ANSWERED`, `CLOSED`일 때다. 트레이너는 수락하기 전에도 상세와 메시지(영상 포함)를 보고 수락·거절을 정한다. `DECLINED`, `CANCELED`, `EXPIRED`인 대화는 트레이너가 볼 수 없다.
 - 참여자가 아닌 사람이 부르면 존재를 숨기기 위해 404 `NOT_FOUND`를 돌려준다.
 
 ## 대화 상태 `status`
@@ -34,14 +34,17 @@
 | `CLOSED` | 종료 | 끝난 대화 |
 | `DECLINED` | 거절 | 트레이너가 거절함 |
 | `CANCELED` | 취소 | 회원이 수락 전에 취소함 |
+| `EXPIRED` | 만료 | 7일 동안 트레이너가 수락하지 않음. [11번](11-credit.md)과 함께 구현한다 |
 
 ```
 첫 질문 ─ REQUESTED ─(수락)─ WAITING_ANSWER ⇄ ANSWERED ─(횟수 소진 / 회원 동의 / 회원 종료)─ CLOSED
              ├─(회원 취소)─ CANCELED
-             └─(거절)─ DECLINED
+             ├─(거절)─ DECLINED
+             └─(7일)─ EXPIRED
 ```
 
-- `CLOSED`, `DECLINED`, `CANCELED`는 바뀌지 않는다.
+- `CLOSED`, `DECLINED`, `CANCELED`, `EXPIRED`는 바뀌지 않는다.
+- 7일은 대화를 요청한 때(`createdAt`)부터 세고, 회원이 질문을 더 보내도 늘어나지 않는다. 묶인 크레딧은 만료될 때 돌려준다. 통화 요청과 같은 스케줄러가 처리하고, 수락할 때도 기한을 다시 확인해 지났으면 409 `INVALID_STATE`다. 만료되면 회원에게 `THREAD_UPDATED`, 트레이너에게 `REQUEST_REMOVED`를 보낸다.
 - 회원은 트레이너마다 진행 중인(`REQUESTED`, `WAITING_ANSWER`, `ANSWERED`) 대화를 하나만 가질 수 있다. 끝난 뒤 다시 요청하면 새 대화가 생긴다.
 - 트레이너가 수락하고 답하지 않아도 기한은 두지 않는다. 회원이 [직접 종료](#회원이-직접-종료하기)하고 다른 트레이너나 같은 트레이너에게 새로 요청할 수 있다.
 
@@ -89,6 +92,8 @@
 { "trainerId": 10, "clientMessageId": "b0f1c1c2-6d0e-4d0f-9a55-0c3e2f7f9a10", "text": "무릎 방향이 맞는지 봐주실 수 있나요?", "videoId": 71, "analysisId": 501 }
 ```
 
+[11번](11-credit.md#요청-api에-더하는-것)을 구현하면 `credits`가 필수로 더해지고, 대화 응답에 `payment`가 들어간다.
+
 `trainerId`는 필수이고, 나머지는 아래 [메시지 보내기](#post-feedback-threadsthreadidmessages)의 회원 조건과 같다. 트레이너가 접속 중이 아니어도 요청할 수 있다.
 
 응답은 메시지 보내기와 같은 형식이고 새로 만들면 201이다. 같은 `clientMessageId`로 다시 보내면 기존 대화를 200으로 돌려준다. **재전송 확인을 진행 중 대화 확인보다 먼저 한다.** 그래야 첫 요청이 성공한 뒤의 재시도가 409 `THREAD_ALREADY_OPEN`이 되지 않는다.
@@ -103,7 +108,7 @@
 
 | 쿼리 | 필수 | 설명 |
 |---|---|---|
-| `state` | X | `OPEN` 진행 중, `ENDED` 끝난 대화(`CLOSED`, `DECLINED`, `CANCELED`). 빼면 전체 |
+| `state` | X | `OPEN` 진행 중, `ENDED` 끝난 대화(`CLOSED`, `DECLINED`, `CANCELED`, `EXPIRED`). 빼면 전체 |
 | `size`, `cursor` | X | 공통 규칙 |
 
 회원에게는 자신이 요청한 대화가, 트레이너에게는 자신이 **수락한** 대화가 나온다. `lastMessageAt` 내림차순, 같으면 `id` 내림차순이다.
@@ -270,9 +275,11 @@
 
 `GET /analyses/{analysisId}`([2번](02-analysis.md))를 다음 트레이너도 볼 수 있다.
 
-- 그 분석이 첨부된 대화의 담당 트레이너. 대화가 `DECLINED`나 `CANCELED`면 볼 수 없다.
+- 그 분석이 첨부된 대화의 담당 트레이너. 대화가 `DECLINED`, `CANCELED`, `EXPIRED`면 볼 수 없다.
 - 그 분석이 첨부된 자동 매칭을 배정받은 트레이너. 배정이 `PENDING`이나 `ACCEPTED`일 때만 볼 수 있다.
 - 그 분석이 첨부된 지정 요청을 받은 트레이너. 요청이 `WAITING`, `TRAINER_READY`, `ACCEPTED`일 때만 볼 수 있다.
+
+**승인 상태(`APPROVED`)가 아닌 트레이너는 위에 해당해도 볼 수 없고 404 `NOT_FOUND`다.** 승인이 취소되면 지난 대화의 측정 결과와 통증 기록도 바로 볼 수 없다. 다시 승인되면 볼 수 있다. 승인 상태는 [8번](08-account.md#트레이너-승인)을 구현할 때 생기므로 그때 함께 적용한다.
 
 통증 기록도 응답에 함께 들어 있으므로, 첨부 전에 화면에서 회원에게 알려야 한다.
 
@@ -338,6 +345,7 @@
 - [ ] 트레이너가 제안만 한 상태에서는 대화가 끝나지 않고, 회원이 동의해야 `CLOSED`가 됨
 - [ ] 제안한 뒤 새 메시지가 오가면 제안이 사라지고, 그 뒤 동의하면 409 `CLOSE_NOT_REQUESTED`
 - [ ] 회원이 직접 종료하면 `CLOSED`, `MEMBER_ENDED`가 되고, 같은 트레이너에게 새로 요청할 수 있음
+- [ ] 7일 동안 수락하지 않으면 `EXPIRED`가 되고, 같은 트레이너에게 새로 요청할 수 있음
 - [ ] 담당 트레이너는 수락 전에도 메시지와 영상을 볼 수 있고, 거절한 뒤에는 404
 - [ ] 서명이 틀리거나 만료된 영상 주소는 404
 - [ ] 다른 회원·트레이너가 대화를 조회하면 404

@@ -10,7 +10,7 @@ export function useAction(onError?: (message: string) => void) {
     if (running.current) return false
     running.current = true
     setError('')
-    // 곧바로 끝나는 동작(체험 모드)은 '처리 중' 화면을 그리지 않아요.
+    // 곧바로 끝나는 동작은 '처리 중' 화면을 그리지 않아요.
     const timer = window.setTimeout(() => setPending(true))
     try { await action(); return true }
     catch (e) { setError(errorText(e)); onError?.(errorText(e)); return false }

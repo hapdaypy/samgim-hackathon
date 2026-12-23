@@ -32,6 +32,17 @@ class CallNotifier {
         executor.execute(() -> send(notice));
     }
 
+    @TransactionalEventListener
+    void on(CallNotice.MemberRemoved notice) {
+        executor.execute(() -> connections.send(notice.memberId(), "CALL_REQUEST_REMOVED",
+                new RequestRemoved(notice.requestId())));
+    }
+
+    @TransactionalEventListener
+    void on(CallNotice.Ended notice) {
+        executor.execute(() -> connections.send(notice.userId(), "CALL_UPDATED", notice.call()));
+    }
+
     private void send(CallNotice.Inbox notice) {
         if (notice.change() == CallNotice.Change.REMOVED) {
             remove(notice);
@@ -52,4 +63,6 @@ class CallNotifier {
     }
 
     record Removed(InboxKind kind, long id) {}
+
+    record RequestRemoved(long id) {}
 }

@@ -1,0 +1,17 @@
+{
+  "exercise": "SQUAT",
+  "repCount": 3,
+  "issues": [
+    { "metric": "PELVIS_TILT", "name": "골반 기울기", "phase": "가장 내려갔을 때", "level": "SLIGHT",
+      "fact": "골반 오른쪽이 서 있을 때보다 약간 더 내려갔어요.", "affectedReps": 3, "trend": null },
+    { "metric": "PELVIS_SHIFT", "name": "골반의 좌우 쏠림", "phase": "가장 내려갔을 때", "level": "SLIGHT",
+      "fact": "골반이 서 있을 때보다 오른쪽으로 약간 더 쏠렸어요.", "affectedReps": 2, "trend": null }
+  ],
+  "steady": [
+    { "name": "어깨 기울기", "phase": "가장 내려갔을 때", "fact": "어깨 기울기가 모든 반복에서 시작 자세와 비슷했어요." },
+    { "name": "좌우 무릎 모임 각도 차이", "phase": "가장 내려갔을 때", "fact": "좌우 무릎 모임 각도 차이가 모든 반복에서 시작 자세와 비슷했어요." }
+  ],
+  "focus": { "name": "골반 기울기", "phase": "가장 내려갔을 때" },
+  "depthConsistency": "VARIED",
+  "accessoryCandidates": [{ "code": "SPLIT_SQUAT", "name": "스플릿 스쿼트" }, { "code": "SIDE_PLANK", "name": "사이드 플랭크" }]
+}

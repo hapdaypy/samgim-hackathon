@@ -20,6 +20,8 @@ class ThreadAnalysisShare implements AnalysisShareChecker {
                     JOIN feedback_threads t ON t.id = m.thread_id
                     WHERE m.analysis_id = :analysisId AND t.trainer_id = :trainerId
                       AND t.status IN ('REQUESTED', 'WAITING_ANSWER', 'ANSWERED', 'CLOSED'))
+                    AND EXISTS (SELECT 1 FROM trainer_profiles
+                                WHERE user_id = :trainerId AND approval_status = 'APPROVED')
                 """)
                 .param("analysisId", analysisId)
                 .param("trainerId", trainerId)

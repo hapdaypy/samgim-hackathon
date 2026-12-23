@@ -23,7 +23,7 @@ class InboxIntegrationTest extends ApiTestSupport {
     private static final String MEMBER = "member1@example.com";
     private static final String OTHER = "member2@example.com";
     private static final String TRAINER = "trainer1@example.com";
-    private static final String TIME = "2026-01-02T00:00:00Z";
+    private static final String TIME = "2097-01-02T00:00:00Z";
 
     // 시간 초과 스케줄러가 시험 데이터를 건드리지 않게 기한은 먼 미래로 둔다.
     private static final String LATER = "2099-01-01T00:00:00Z";
@@ -40,6 +40,7 @@ class InboxIntegrationTest extends ApiTestSupport {
         member = userId(MEMBER);
         other = userId(OTHER);
         trainer = userId(TRAINER);
+        freePrices();
     }
 
     @AfterEach
@@ -55,8 +56,8 @@ class InboxIntegrationTest extends ApiTestSupport {
         long feedback = thread(MEMBER, "{\"text\":\"봐주세요\"}");
         long direct = direct(member, "WAITING", TIME);
         long assignment = assignment(other, "PENDING", TIME);
-        long newer = direct(other, "WAITING", "2026-01-03T00:00:00Z");
-        long older = direct(member, "ACCEPTED", "2026-01-01T00:00:00Z");
+        long newer = direct(other, "WAITING", "2097-01-03T00:00:00Z");
+        long older = direct(member, "ACCEPTED", "2097-01-01T00:00:00Z");
         long newerSameKind = direct(other, "DECLINED", TIME);
         at(feedback, TIME);
 
@@ -72,7 +73,8 @@ class InboxIntegrationTest extends ApiTestSupport {
         assertThat(auto.get("status").asString()).isEqualTo("NEW");
         assertThat(auto.get("requestedAt").asString()).isEqualTo(TIME);
         assertThat(auto.get("expiresAt").asString()).isEqualTo(LATER);
-        assertThat(items.get(4).get("expiresAt").isNull()).isTrue();
+        // 수락 전 피드백 요청은 7일 뒤에 만료된다.
+        assertThat(items.get(4).get("expiresAt").asString()).isEqualTo("2097-01-09T00:00:00Z");
         assertThat(items.get(4).get("answerLimit").asInt()).isPositive();
     }
 
@@ -103,7 +105,7 @@ class InboxIntegrationTest extends ApiTestSupport {
                 "DIRECT_CALL " + secondDirect, "DIRECT_CALL " + direct,
                 "FEEDBACK " + secondFeedback, "FEEDBACK " + feedback);
         for (String broken : List.of("x", TIME + ",FEEDBACK", TIME + ",OTHER,1", TIME + ",FEEDBACK,0",
-                TIME + ",FEEDBACK,01", "2026-01-02T00:00:00.000Z,FEEDBACK,1")) {
+                TIME + ",FEEDBACK,01", "2097-01-02T00:00:00.000Z,FEEDBACK,1")) {
             assertError(as(TRAINER, get(INBOX).param("cursor", Cursors.encode(broken))), 400, "INVALID_INPUT");
         }
         assertError(as(TRAINER, get(INBOX).param("size", "0")), 400, "INVALID_INPUT");
@@ -194,7 +196,7 @@ class InboxIntegrationTest extends ApiTestSupport {
     }
 
     private long thread(String email, String content) throws Exception {
-        String body = "{\"trainerId\":%d,\"clientMessageId\":\"%s\",%s"
+        String body = "{\"trainerId\":%d,\"credits\":0,\"clientMessageId\":\"%s\",%s"
                 .formatted(trainer, UUID.randomUUID(), content.substring(1));
         return body(as(email, json(post(PREFIX + "/feedback-threads"), body)).andExpect(status().isCreated()))
                 .get("thread").get("id").asLong();

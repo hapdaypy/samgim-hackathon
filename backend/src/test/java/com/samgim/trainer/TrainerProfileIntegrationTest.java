@@ -82,7 +82,11 @@ class TrainerProfileIntegrationTest extends ApiTestSupport {
                  "certification":"생활스포츠지도사 2급","specialties":["SQUAT","DEADLIFT"],"callStatus":"OFFLINE",
                  "callPrice":18000,"callMinutes":15,"feedbackPrice":12000,"feedbackAnswerLimit":5}
                 """.formatted(id));
-        var mine = expected.deepCopy().put("available", false);
+        var mine = expected.deepCopy().put("available", false)
+                .put("approvalStatus", "APPROVED")
+                .putNull("rejectionReason")
+                .put("applicationCode", jdbc.queryForObject(
+                        "SELECT application_code FROM trainer_profiles WHERE user_id = ?", String.class, id));
 
         var saved = body(as(TRAINER, save(PROFILE)).andExpect(status().isOk()));
         assertThat(saved).isEqualTo(mine);
@@ -99,9 +103,9 @@ class TrainerProfileIntegrationTest extends ApiTestSupport {
     @Test
     void rejectsInvalidProfileFields() throws Exception {
         var before = body(as(TRAINER, get(MINE)));
-        for (String price : List.of("999", "1000001")) {
-            rejected("callPrice", price, "callPrice", "가격은 1,000원 이상 1,000,000원 이하여야 합니다.");
-            rejected("feedbackPrice", price, "feedbackPrice", "가격은 1,000원 이상 1,000,000원 이하여야 합니다.");
+        for (String price : List.of("-1", "1", "999", "1000001")) {
+            rejected("callPrice", price, "callPrice", "가격은 0원(무료) 또는 1,000원 이상 1,000,000원 이하여야 합니다.");
+            rejected("feedbackPrice", price, "feedbackPrice", "가격은 0원(무료) 또는 1,000원 이상 1,000,000원 이하여야 합니다.");
         }
         for (String limit : List.of("0", "21", "null")) {
             rejected("feedbackAnswerLimit", limit, "feedbackAnswerLimit", "답변 횟수는 1~20회여야 합니다.");
@@ -116,7 +120,7 @@ class TrainerProfileIntegrationTest extends ApiTestSupport {
             rejected("specialties", specialties, "specialties", "전문 종목을 1개 이상, 중복 없이 선택해 주세요.");
         }
         for (String field : List.of("callPrice", "feedbackPrice", "feedbackAnswerLimit")) {
-            for (String value : List.of("\"18000\"", "18000.0", "true", "99999999999")) {
+            for (String value : List.of("\"18000\"", "18000.0", "1000.5", "true", "99999999999")) {
                 assertError(as(TRAINER, save(with(field, value))), 400, "INVALID_INPUT");
             }
         }
@@ -148,6 +152,13 @@ class TrainerProfileIntegrationTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.specialties", contains("SQUAT")))
                 .andExpect(jsonPath("$.feedbackAnswerLimit").value(20));
         as(TRAINER, save(with("certification", "\"\""))).andExpect(jsonPath("$.certification").value(nullValue()));
+        for (String price : List.of("0", "1000", "1050", "1000000")) {
+            for (String field : List.of("callPrice", "feedbackPrice")) {
+                as(TRAINER, save(with(field, price)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$." + field).value(Integer.parseInt(price)));
+            }
+        }
         as(TRAINER, save(with("callPrice", "1000"))).andExpect(jsonPath("$.callPrice").value(1000));
         as(TRAINER, save(with("callPrice", "1000000"))).andExpect(jsonPath("$.callPrice").value(1000000));
     }
@@ -165,11 +176,22 @@ class TrainerProfileIntegrationTest extends ApiTestSupport {
                 .andExpect(content().json("{\"items\":[],\"nextCursor\":null}"));
         as(MEMBER, get(TRAINERS).param("maxCallPrice", "30000").param("callStatus", "AVAILABLE"))
                 .andExpect(jsonPath("$.items[*].id", contains((int) userId("trainer1@example.com"))));
-        assertError(as(MEMBER, get(TRAINERS).param("maxCallPrice", "0")), 400, "INVALID_INPUT")
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("maxCallPrice"))
-                .andExpect(jsonPath("$.fieldErrors[0].message").value("가격은 1 이상이어야 합니다."));
-        assertError(as(MEMBER, get(TRAINERS).param("maxCallPrice", "0").param("callStatus", "BUSY")),
-                400, "INVALID_INPUT");
+        // 0이면 무료만 나온다. 가격을 정하지 않은 trainer3은 빠진다.
+        as(MEMBER, get(TRAINERS).param("maxCallPrice", "0"))
+                .andExpect(content().json("{\"items\":[],\"nextCursor\":null}"));
+        as("trainer1@example.com", save(with("callPrice", "0"))).andExpect(status().isOk());
+        as(MEMBER, get(TRAINERS).param("maxCallPrice", "0"))
+                .andExpect(jsonPath("$.items[*].id", contains((int) userId("trainer1@example.com"))));
+        as(MEMBER, get(TRAINERS).param("maxCallPrice", "18000"))
+                .andExpect(jsonPath("$.items[*].id",
+                        contains((int) userId("trainer1@example.com"), (int) userId(TRAINER))));
+        for (String status : List.of("AVAILABLE", "BUSY", "OFFLINE")) {
+            assertError(as(MEMBER, get(TRAINERS).param("maxCallPrice", "-1").param("callStatus", status)),
+                    400, "INVALID_INPUT")
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("maxCallPrice"))
+                    .andExpect(jsonPath("$.fieldErrors[0].message").value("가격은 0 이상이어야 합니다."));
+        }
+        assertError(as(MEMBER, get(TRAINERS).param("maxCallPrice", "-1")), 400, "INVALID_INPUT");
         assertError(as(MEMBER, get(TRAINERS).param("maxCallPrice", "abc")), 400, "INVALID_INPUT");
     }
 

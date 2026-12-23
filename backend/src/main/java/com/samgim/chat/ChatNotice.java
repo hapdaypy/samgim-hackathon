@@ -6,6 +6,8 @@ sealed interface ChatNotice {
 
     record ThreadUpdated(long userId, long threadId) implements ChatNotice {}
 
+    record ThreadRemoved(long userId, long threadId) implements ChatNotice {}
+
     record MessageCreated(long recipientId, long threadId, long messageId) implements ChatNotice {}
 
     enum Change {

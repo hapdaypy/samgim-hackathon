@@ -4,5 +4,6 @@ enum EndReason {
     MEMBER_ENDED,
     TRAINER_ENDED,
     CONNECT_TIMEOUT,
-    PEER_LEFT
+    PEER_LEFT,
+    ADMIN_ENDED
 }

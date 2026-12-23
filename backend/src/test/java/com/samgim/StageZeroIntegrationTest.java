@@ -130,20 +130,20 @@ class StageZeroIntegrationTest {
     @Test
     void wrongRoleIsForbidden() throws Exception {
         assertError(get(TEST_PATH + "/trainer")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(42, Role.MEMBER).accessToken()),
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(Role.MEMBER).accessToken()),
                 403, "FORBIDDEN");
     }
 
     @Test
-    void validTokenSuppliesSubjectAndExpiresAfter24Hours() throws Exception {
-        var token = tokens.issue(42, Role.TRAINER);
+    void validTokenSuppliesSubjectAndExpiresAfter1Hour() throws Exception {
+        var token = token(Role.TRAINER);
         Jwt decoded = decoder.decode(token.accessToken());
         assertThat(decoded.getExpiresAt()).isEqualTo(token.expiresAt());
-        assertThat(Duration.between(decoded.getIssuedAt(), decoded.getExpiresAt())).isEqualTo(Duration.ofHours(24));
+        assertThat(Duration.between(decoded.getIssuedAt(), decoded.getExpiresAt())).isEqualTo(Duration.ofHours(1));
         mvc.perform(get(TEST_PATH + "/trainer").contextPath(PREFIX)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token.accessToken()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(42))
+                .andExpect(jsonPath("$.userId").value(userId(Role.TRAINER)))
                 .andExpect(jsonPath("$.createdAt").value("2026-12-23T05:00:00Z"));
     }
 
@@ -250,6 +250,18 @@ class StageZeroIntegrationTest {
         assertError(preflight("http://localhost:4000"), 403, "FORBIDDEN");
     }
 
+    private JwtTokenProvider.IssuedToken token(Role role) {
+        UUID sessionId = UUID.randomUUID();
+        jdbc.update("INSERT INTO auth_sessions VALUES (?, ?, now(), now() + interval '1 day')",
+                sessionId, userId(role));
+        return tokens.issue(userId(role), role, sessionId, Instant.now().plus(Duration.ofDays(1)));
+    }
+
+    private long userId(Role role) {
+        String email = role == Role.MEMBER ? "member1@example.com" : "trainer1@example.com";
+        return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
+    }
+
     private void assertError(MockHttpServletRequestBuilder request, int statusCode, String code) throws Exception {
         mvc.perform(request.contextPath(PREFIX))
                 .andExpect(status().is(statusCode))
@@ -259,7 +271,7 @@ class StageZeroIntegrationTest {
     }
 
     private MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder request) {
-        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(42, Role.TRAINER).accessToken());
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token(Role.TRAINER).accessToken());
     }
 
     private static MockHttpServletRequestBuilder body(String json) {

@@ -58,8 +58,9 @@ class AnalysisIntegrationTest {
     private static final String OTHER = "member2@example.com";
     private static final String TRAINER = "trainer1@example.com";
     private static final String JWT_SECRET = UUID.randomUUID().toString();
-    private static final String TEMPLATE_SUMMARY = "골반 기울기와 골반 쏠림에서 오른쪽으로 약간 치우침이 보였어요.";
-    private static final String TEMPLATE_TIP = "거울이나 영상으로 좌우 높이를 확인하며 천천히 움직여 보세요.";
+    private static final String TEMPLATE_SUMMARY =
+            "가장 내려갔을 때 골반 오른쪽이 서 있을 때보다 약간 더 내려갔어요. 골반이 서 있을 때보다 오른쪽으로 약간 더 쏠렸어요.";
+    private static final String TEMPLATE_TIP = "아프지 않은 범위에서만 움직이고, 계속 아프면 운동을 멈추세요.";
 
     // 캐시된 컨텍스트의 스케줄러가 계속 쓰므로 클래스가 끝나도 멈추지 않는다. 종료할 때 Testcontainers가 정리한다.
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
@@ -114,7 +115,7 @@ class AnalysisIntegrationTest {
             expected.remove(field);
         }
         assertThat(actual).isEqualTo(expected);
-        assertThat(generator.calls.get()).isEqualTo(1);
+        assertThat(generator.calls.get()).isZero();
     }
 
     @Test
@@ -281,7 +282,7 @@ class AnalysisIntegrationTest {
                 throw exception;
             }
         };
-        create(example("squat-request")).andExpect(status().isCreated())
+        create(painless()).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.feedback.source").value("TEMPLATE"));
         assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
         assertThat(generator.calls.get()).isEqualTo(1);
@@ -290,15 +291,15 @@ class AnalysisIntegrationTest {
     @Test
     void fallsBackForEveryInvalidFeedbackShape() throws Exception {
         List<FeedbackGenerator.Output> invalid = List.of(
-                new FeedbackGenerator.Output(" ", List.of("팁")),
-                new FeedbackGenerator.Output("가".repeat(201), List.of("팁")),
-                new FeedbackGenerator.Output("요약", List.of()),
-                new FeedbackGenerator.Output("요약", List.of("1", "2", "3", "4")),
-                new FeedbackGenerator.Output("요약", List.of(" ")),
-                new FeedbackGenerator.Output("요약", List.of("가".repeat(201))));
+                output(" ", List.of("팁")),
+                output("가".repeat(201), List.of("팁")),
+                output("설명", List.of()),
+                output("설명", List.of("1", "2", "3")),
+                output("설명", List.of(" ")),
+                output("설명", List.of("가".repeat(201))));
         for (var output : invalid) {
-            generator.behavior = input -> output;
-            create(example("squat-request")).andExpect(status().isCreated())
+            generator.behavior = input -> new FeedbackGenerator.Reply(output, 1, 1);
+            create(painless()).andExpect(status().isCreated())
                     .andExpect(jsonPath("$.feedback.source").value("TEMPLATE"));
         }
         assertThat(generator.calls.get()).isEqualTo(invalid.size());
@@ -318,27 +319,6 @@ class AnalysisIntegrationTest {
                 .andExpect(jsonPath("$.feedback.summary").value("일정한 불균형은 보이지 않았어요."));
         assertThat(generator.calls.get()).isZero();
         member(get(ANALYSES)).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].issues").isEmpty());
-    }
-
-    @Test
-    void sendsOnlyTheExerciseRepCountAndUnbalancedResultsToTheGenerator() throws Exception {
-        generator.behavior = input -> new FeedbackGenerator.Output("치우침이 보였어요.", List.of("자세를 확인해 보세요."));
-        create(example("squat-request")).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.feedback.source").value("LLM"))
-                .andExpect(jsonPath("$.feedback.summary").value("치우침이 보였어요."))
-                .andExpect(jsonPath("$.feedback.tips", contains("자세를 확인해 보세요.")));
-        assertThat(generator.calls.get()).isEqualTo(1);
-        var input = mapper.readTree(mapper.writeValueAsBytes(generator.lastInput.get()));
-        assertThat(input).isEqualTo(mapper.readTree("""
-                {
-                  "exercise":"SQUAT","repCount":3,"issues":[
-                    {"metric":"PELVIS_TILT","phase":"BOTTOM","value":7.2,"unit":"DEGREE",
-                     "direction":"RIGHT","affectedReps":3,"level":"SLIGHT"},
-                    {"metric":"PELVIS_SHIFT","phase":"BOTTOM","value":13.5,"unit":"PERCENT",
-                     "direction":"RIGHT","affectedReps":2,"level":"SLIGHT"}
-                  ]
-                }
-                """));
     }
 
     @Test
@@ -388,7 +368,7 @@ class AnalysisIntegrationTest {
 
         member(decemberQuery()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].id", contains((int) latest, (int) earliest)))
-                .andExpect(jsonPath("$.items[0].issues[*].metric", contains("WRIST_HEIGHT_DIFF", "ELBOW_ANGLE_DIFF")))
+                .andExpect(jsonPath("$.items[0].issues[*].metric", contains("WRIST_HEIGHT_DIFF")))
                 .andExpect(jsonPath("$.items[1].issues[*].metric", contains("PELVIS_TILT", "PELVIS_SHIFT")))
                 .andExpect(jsonPath("$.items[1].issues[*].phase", contains("BOTTOM", "BOTTOM")))
                 .andExpect(jsonPath("$.items[1].issues[*].level", contains("SLIGHT", "SLIGHT")))
@@ -448,6 +428,16 @@ class AnalysisIntegrationTest {
         }
     }
 
+    private static FeedbackGenerator.Output output(String focusText, List<String> tips) {
+        return new FeedbackGenerator.Output(null, focusText, tips, null);
+    }
+
+    private ObjectNode painless() throws Exception {
+        var request = example("squat-request");
+        request.remove("pain");
+        return request;
+    }
+
     private ObjectNode example(String name) throws Exception {
         try (var resource = getClass().getResourceAsStream("/analysis/" + name + ".json")) {
             return (ObjectNode) mapper.readTree(resource);
@@ -486,7 +476,13 @@ class AnalysisIntegrationTest {
     private ResultActions perform(MockHttpServletRequestBuilder request, String email, Role role) throws Exception {
         long id = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
         return mvc.perform(request.contextPath(PREFIX)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(id, role).accessToken()));
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(id, role)));
+    }
+
+    private String token(long userId, Role role) {
+        var sessionId = UUID.randomUUID();
+        jdbc.update("INSERT INTO auth_sessions VALUES (?, ?, now(), now() + interval '1 day')", sessionId, userId);
+        return tokens.issue(userId, role, sessionId, Instant.now().plusSeconds(86_400)).accessToken();
     }
 
     private JsonNode body(ResultActions response) throws Exception {
@@ -514,13 +510,22 @@ class AnalysisIntegrationTest {
         }
     }
 
+    interface Behavior {
+        FeedbackGenerator.Reply generate(FeedbackGenerator.Input input) throws Exception;
+    }
+
     static class ControlledFeedback implements FeedbackGenerator {
         final AtomicInteger calls = new AtomicInteger();
         final AtomicReference<Input> lastInput = new AtomicReference<>();
-        volatile FeedbackGenerator behavior;
+        volatile Behavior behavior;
 
         @Override
-        public Output generate(Input input) throws Exception {
+        public String model() {
+            return "test-model";
+        }
+
+        @Override
+        public Reply generate(Input input) throws Exception {
             calls.incrementAndGet();
             lastInput.set(input);
             return behavior.generate(input);

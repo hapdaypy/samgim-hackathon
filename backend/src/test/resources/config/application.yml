@@ -1,4 +1,14 @@
 app:
+  auth-code-secret: test-only-auth-code-secret-0123456789
+  # 뒤처리 작업과 정리는 테스트가 직접 부른다.
+  cleanup:
+    job-interval: 1h
+    purge-initial-delay: 1d
+  ban-hash-secret: test-only-ban-hash-secret-0123456789
+  analysis:
+    claude:
+      # 개발 PC에 ANTHROPIC_API_KEY가 있어도 테스트가 실제 API를 부르지 않게 한다.
+      api-key: ""
   media:
     dir: build/test-media
     url-secret: test-only-media-url-secret-0123456789

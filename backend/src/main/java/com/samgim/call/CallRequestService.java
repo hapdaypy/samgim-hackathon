@@ -2,18 +2,22 @@ package com.samgim.call;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 import com.samgim.analysis.AnalysisDirectory;
+import com.samgim.common.CallLock;
 import com.samgim.common.CursorPage;
 import com.samgim.common.Cursors;
 import com.samgim.common.InvalidInput;
 import com.samgim.common.NotFound;
 import com.samgim.common.TimeIdCursor;
+import com.samgim.credit.CreditLedger;
 import com.samgim.inbox.InboxItem;
 import com.samgim.inbox.InboxKind;
 import com.samgim.inbox.InboxReader;
 import com.samgim.trainer.TrainerDirectory;
 import com.samgim.trainer.TrainerStatusTrigger;
+import com.samgim.user.UserLocks;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,11 +35,15 @@ class CallRequestService {
     private final TrainerDirectory trainers;
     private final AnalysisDirectory analyses;
     private final ApplicationEventPublisher events;
+    private final CallUserLocks parties;
+    private final UserLocks users;
+    private final CreditLedger credits;
 
     CallRequestService(CallRequestRepository requests, CallAssignmentRepository assignments, CallLock lock,
                        CallProperties properties, Matching matching, CallStarter starter, CallRequestReader reader,
                        InboxReader inbox, TrainerDirectory trainers, AnalysisDirectory analyses,
-                       ApplicationEventPublisher events) {
+                       ApplicationEventPublisher events, CallUserLocks parties, UserLocks users,
+                       CreditLedger credits) {
         this.requests = requests;
         this.assignments = assignments;
         this.lock = lock;
@@ -47,16 +55,28 @@ class CallRequestService {
         this.trainers = trainers;
         this.analyses = analyses;
         this.events = events;
+        this.parties = parties;
+        this.users = users;
+        this.credits = credits;
     }
 
     /** body는 검사를 마친 요청이다. */
     @Transactional
-    CallRequestResponse create(long memberId, CreateCallRequest body) {
+    Created create(long memberId, CreateCallRequest body) {
         lock.acquire();
         boolean direct = body.mode() == CallMode.DIRECT;
-        if (direct && !trainers.exists(body.trainerId())) {
-            throw NotFound.create();
+        users.lock(memberId, body.trainerId());
+        users.requireNotSuspended(memberId);
+        var previous = requests.findByMemberIdAndClientRequestId(memberId, UUID.fromString(body.clientRequestId()));
+        if (previous.isPresent()) {
+            if (!previous.get().isSameAs(body)) {
+                throw InvalidInput.field("clientRequestId", "이미 사용한 요청 ID입니다.");
+            }
+            return new Created(read(previous.get()), false);
         }
+        var terms = direct
+                ? trainers.lockTerms(body.trainerId()).orElseThrow(NotFound::create)
+                : null;
         if (body.analysisId() != null && !analyses.isOwnedBy(body.analysisId(), memberId)) {
             throw InvalidInput.field("analysisId", "첨부할 수 없는 측정 결과입니다.");
         }
@@ -69,17 +89,22 @@ class CallRequestService {
         if (!direct && starter.isMemberInCall(memberId)) {
             throw CallErrors.callAlreadyActive();
         }
+        if (direct) {
+            CreditLedger.requirePrice(terms.callPrice(), body.credits());
+        }
 
         Instant now = now();
         var lifetime = direct ? properties.directLifetime() : properties.autoTimeout();
         var request = requests.saveAndFlush(new CallRequest(memberId, body, now, lifetime));
         if (direct) {
+            credits.holdForCall(memberId, body.trainerId(), request.id(), body.credits());
             notifyTrainer(request, CallNotice.Change.CREATED);
-        } else {
-            matching.assignNext(request, now);
+        } else if (matching.assignNext(request, now)) {
+            // 후보가 없으면 묶지 않는다. 모자라면 배정까지 함께 되돌린다.
+            credits.holdForCall(memberId, null, request.id(), body.credits());
         }
         notifyMember(request);
-        return read(request);
+        return new Created(read(request), true);
     }
 
     @Transactional(readOnly = true)
@@ -106,6 +131,7 @@ class CallRequestService {
     @Transactional
     CallRequestResponse cancel(long userId, long requestId) {
         lock.acquire();
+        parties.request(requestId);
         var request = lockRequest(requestId);
         requireMember(request, userId);
         requireOpen(request);
@@ -116,6 +142,7 @@ class CallRequestService {
     @Transactional
     CallRequestResponse accept(long userId, long requestId) {
         lock.acquire();
+        parties.accept(requestId);
         var request = lockRequest(requestId);
         requireMember(request, userId);
         Instant now = now();
@@ -138,6 +165,7 @@ class CallRequestService {
     @Transactional
     InboxItem ready(long userId, long requestId) {
         lock.acquire();
+        parties.request(requestId);
         var request = lockRequest(requestId);
         requireTrainer(request, userId);
         Instant now = now();
@@ -162,11 +190,12 @@ class CallRequestService {
     @Transactional
     InboxItem decline(long userId, long requestId) {
         lock.acquire();
+        parties.request(requestId);
         var request = lockRequest(requestId);
         requireTrainer(request, userId);
         requireOpen(request);
         boolean wasReady = request.status() == CallRequestStatus.TRAINER_READY;
-        request.finish(CallRequestStatus.DECLINED, now());
+        finish(request, CallRequestStatus.DECLINED, now());
         notifyTrainer(request, CallNotice.Change.UPDATED);
         notifyMember(request);
         if (wasReady) {
@@ -179,6 +208,7 @@ class CallRequestService {
     @Transactional
     void expire(long requestId) {
         lock.acquire();
+        parties.request(requestId);
         var request = lockRequest(requestId);
         Instant now = now();
         boolean expired = !now.isBefore(request.expiresAt());
@@ -187,7 +217,7 @@ class CallRequestService {
                 return;
             }
             if (expired) {
-                request.finish(CallRequestStatus.EXPIRED, now);
+                finish(request, CallRequestStatus.EXPIRED, now);
                 notifyTrainer(request, CallNotice.Change.REMOVED);
             } else {
                 request.waitAgain();
@@ -197,10 +227,10 @@ class CallRequestService {
             events.publishEvent(new TrainerStatusTrigger(request.trainerId()));
         } else if (request.status() == CallRequestStatus.WAITING && expired) {
             if (request.isDirect()) {
-                request.finish(CallRequestStatus.EXPIRED, now);
+                finish(request, CallRequestStatus.EXPIRED, now);
                 notifyTrainer(request, CallNotice.Change.REMOVED);
             } else if (assignments.findPendingForUpdate(requestId).isEmpty()) {
-                request.finish(CallRequestStatus.TIMED_OUT, now);
+                finish(request, CallRequestStatus.TIMED_OUT, now);
             } else {
                 return;
             }
@@ -208,9 +238,9 @@ class CallRequestService {
         }
     }
 
-    private void cancel(CallRequest request, Instant now) {
+    void cancel(CallRequest request, Instant now) {
         boolean wasReady = request.status() == CallRequestStatus.TRAINER_READY;
-        request.finish(CallRequestStatus.CANCELED, now);
+        finish(request, CallRequestStatus.CANCELED, now);
         if (request.isDirect()) {
             notifyTrainer(request, CallNotice.Change.REMOVED);
         } else {
@@ -224,6 +254,11 @@ class CallRequestService {
         if (wasReady) {
             events.publishEvent(new TrainerStatusTrigger(request.trainerId()));
         }
+    }
+
+    void finish(CallRequest request, CallRequestStatus result, Instant now) {
+        request.finish(result, now);
+        credits.syncCall(request.id());
     }
 
     private void notifyTrainer(CallRequest request, CallNotice.Change change) {
@@ -280,4 +315,6 @@ class CallRequestService {
     private static Instant now() {
         return Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
+
+    record Created(CallRequestResponse response, boolean created) {}
 }

@@ -2,6 +2,7 @@ package com.samgim.realtime;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.Consumer;
@@ -27,6 +28,8 @@ class Connection {
     private volatile CloseStatus closeStatus;
     private volatile Long userId;
     private volatile Instant tokenExpiresAt;
+    private volatile String token;
+    private volatile UUID sessionId;
     private volatile long lastReceivedNanos = System.nanoTime();
     private long lastPingNanos = System.nanoTime();
 
@@ -39,11 +42,13 @@ class Connection {
         Thread.ofVirtual().name("websocket-" + session.getId()).start(this::write);
     }
 
-    synchronized boolean authenticate(long userId, Instant tokenExpiresAt) {
+    synchronized boolean authenticate(long userId, Instant tokenExpiresAt, String token, UUID sessionId) {
         if (isClosed()) {
             return false;
         }
         this.tokenExpiresAt = tokenExpiresAt;
+        this.token = token;
+        this.sessionId = sessionId;
         this.userId = userId;
         return true;
     }
@@ -56,6 +61,14 @@ class Connection {
 
     Long userId() {
         return userId;
+    }
+
+    String token() {
+        return token;
+    }
+
+    UUID sessionId() {
+        return sessionId;
     }
 
     boolean isClosed() {

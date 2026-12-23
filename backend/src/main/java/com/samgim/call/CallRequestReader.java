@@ -12,6 +12,7 @@ import com.samgim.analysis.AnalysisSummary;
 import com.samgim.analysis.Level;
 import com.samgim.common.Exercise;
 import com.samgim.common.TimeIdCursor;
+import com.samgim.credit.Payment;
 import com.samgim.media.MediaUrls;
 import com.samgim.trainer.TrainerSummary;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,7 +23,8 @@ class CallRequestReader {
     private static final String REQUESTS = """
             SELECT r.id, r.mode, r.status, r.exercise, r.message, r.requested_at, r.expires_at, r.ready_expires_at,
                    trainer.id AS trainer_id, trainer.name AS trainer_name, profile.photo_key,
-                   a.id AS analysis_id, a.exercise AS analysis_exercise, a.overall_level, c.id AS call_id
+                   a.id AS analysis_id, a.exercise AS analysis_exercise, a.overall_level, c.id AS call_id,
+                   payment.credits AS payment_credits, payment.status AS payment_status
             FROM call_requests r
             LEFT JOIN call_assignments assignment
                    ON assignment.call_request_id = r.id AND assignment.status IN ('PENDING', 'ACCEPTED')
@@ -30,6 +32,7 @@ class CallRequestReader {
             LEFT JOIN trainer_profiles profile ON profile.user_id = trainer.id
             LEFT JOIN analyses a ON a.id = r.analysis_id
             LEFT JOIN calls c ON c.call_request_id = r.id
+            LEFT JOIN credit_entries payment ON payment.call_request_id = r.id
             """;
 
     private final JdbcClient jdbc;
@@ -75,7 +78,8 @@ class CallRequestReader {
         return new CallRequestResponse(row.getLong("id"), CallMode.valueOf(row.getString("mode")), status, trainer,
                 exercise == null ? null : Exercise.valueOf(exercise), row.getString("message"), analysis,
                 row.getObject("call_id", Long.class), instant(row, "requested_at"), instant(row, "expires_at"),
-                status == CallRequestStatus.TRAINER_READY ? instant(row, "ready_expires_at") : null);
+                status == CallRequestStatus.TRAINER_READY ? instant(row, "ready_expires_at") : null,
+                Payment.from(row));
     }
 
     private static Instant instant(ResultSet row, String column) throws SQLException {
