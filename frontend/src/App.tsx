@@ -50,11 +50,10 @@ const dateText = (iso: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: '
 const timeLabel = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
 const section = 'rounded-2xl border border-line bg-white '
 const field = 'min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm'
-const tested = (exercise: Exercise) => exercise==='SQUAT'
 const filming: Record<Exercise, { from: string; ready: string; frame: string }> = {
   SQUAT: { from: '뒤에서', ready: '바로 선 자세로 1~2초 있다가 시작하세요', frame: '카메라를 몸 뒤쪽 가운데에 두고, 머리부터 발끝까지 담아 주세요' },
   DEADLIFT: { from: '뒤에서', ready: '바를 잡기 전에 바로 선 자세로 1~2초 있어 주세요', frame: '카메라를 몸 뒤쪽 가운데에 두고, 머리부터 발끝까지 담아 주세요' },
-  BENCH_PRESS: { from: '발 쪽에서', ready: '바를 든 채 팔을 다 편 자세로 1~2초 있다가 시작하세요', frame: '벤치 높이에서 발 쪽에서 얼굴 쪽으로, 양팔이 모두 나오게 담아 주세요' },
+  BENCH_PRESS: { from: '머리 쪽에서', ready: '바를 든 채 팔을 다 편 자세로 1~2초 있다가 시작하세요', frame: '머리 뒤 가운데, 벤치보다 조금 높은 곳에 카메라를 수평으로 두고 혼자 나오게 찍어 주세요. 팔을 다 폈을 때도 양손이 화면 안에 있어야 해요' },
 }
 const modes: {title: string; desc: string; icon: IconName; tone: string; page: Page; action: string}[] = [
   {title:measurementTitle, desc:'운동 영상 한 편으로 어깨, 골반, 무릎이 어느 쪽으로 치우치는지 확인해 보세요.', icon:'scan', tone:'bg-[#edf2ff] text-brand-dark', page:'analysis', action:'불균형 측정 시작'},
@@ -89,20 +88,20 @@ function Gauge({m}: {m:Measurement}) {
     {m.direction?<span style={{left:`${at(signed)}%`,background:sideColor[m.direction]}} className="absolute top-1.5 h-6 w-6 -translate-x-1/2 rounded-full border-[3px] border-white shadow-[0_1px_4px_#14171f55]"/>:<span className="absolute top-1.5 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-[3px] border-white bg-[#16a978] shadow-[0_1px_4px_#14171f55]"/>}
   </span>
 }
-// 치우친 부위를 강조한 그림. 스쿼트·데드리프트는 뒤에서, 벤치프레스는 발 쪽에서 본 모습이에요.
+// 치우친 부위를 강조한 그림. 스쿼트·데드리프트는 뒤에서, 벤치프레스는 머리 쪽에서 본 모습이에요.
 function PostureFigure({exercise,issues,className=''}: {exercise:Exercise;issues:Issue[];className?:string}) {
   const bench=exercise==='BENCH_PRESS', deadlift=exercise==='DEADLIFT'
   const has=(metric:Issue['metric'])=>issues.find(i=>i.metric===metric&&i.direction)
   const push=(metric:Issue['metric'],size:number)=>{const i=has(metric);return i?(i.direction==='RIGHT'?1:-1)*size*(i.level==='NOTABLE'?1.5:1):0}
-  const view=bench?-1:1, x=(right:number)=>130+view*right
+  const x=(right:number)=>130+right
   const shoulderDrop=push('SHOULDER_TILT',7), hipDrop=push('PELVIS_TILT',8), shift=push('PELVIS_SHIFT',14), knee=push('KNEE_INWARD_DIFF',1), wristDrop=push('WRIST_HEIGHT_DIFF',9), elbow=push('ELBOW_ANGLE_DIFF',1)
   type P=[number,number]
   const joint=(k:-1|1)=>{
     const side=k>0?1:-1
     const shoulder:P=bench?[x(k*36),150]:[x(k*36+shift*.35),(deadlift?70:78)+k*shoulderDrop]
-    const wrist:P=bench?[x(k*46),64+k*wristDrop]:deadlift?[shoulder[0]+view*k*8,140+k*shoulderDrop]:[x(k*60+shift*.35),72+k*shoulderDrop]
+    const wrist:P=bench?[x(k*46),64+k*wristDrop]:deadlift?[shoulder[0]+k*8,140+k*shoulderDrop]:[x(k*60+shift*.35),72+k*shoulderDrop]
     const bend=elbow*side>0?Math.abs(elbow)*14:0
-    const elbowAt:P=bench?[x(k*(66+bend)),108+bend*.4]:deadlift?[shoulder[0]+view*k*8,106+k*shoulderDrop]:[x(k*58+shift*.35),108+k*shoulderDrop]
+    const elbowAt:P=bench?[x(k*(66+bend)),108+bend*.4]:deadlift?[shoulder[0]+k*8,106+k*shoulderDrop]:[x(k*58+shift*.35),108+k*shoulderDrop]
     const hip:P=[x(k*20+shift),(deadlift?130:148)+k*hipDrop], ankle:P=[x(k*34),222]
     const inside=knee*side>0?Math.abs(knee)*20:0
     return {shoulder,elbow:elbowAt,wrist,hip,ankle,knee:[x(k*((deadlift?32:50)-inside)),deadlift?176:178] as P}
@@ -118,14 +117,14 @@ function PostureFigure({exercise,issues,className=''}: {exercise:Exercise;issues
   const bar=bench||!deadlift?[l.wrist,rgt.wrist]:[l.wrist,rgt.wrist]
   const slope=(bar[1][1]-bar[0][1])/(bar[1][0]-bar[0][0]||1), end=(px:number):P=>[px,bar[0][1]+(px-bar[0][0])*slope]
   const text=issues.filter(i=>i.direction).map(describe).join(', ')||'좌우가 고르게 움직였어요'
-  return <svg viewBox="0 0 260 256" role="img" aria-label={`${bench?'발 쪽에서':'뒤에서'} 본 그림: ${text}`} className={className} fill="none" strokeLinecap="round" strokeLinejoin="round">
+  return <svg viewBox="0 0 260 256" role="img" aria-label={`${bench?'머리 쪽에서':'뒤에서'} 본 그림: ${text}`} className={className} fill="none" strokeLinecap="round" strokeLinejoin="round">
     {bench?<><rect x="92" y="168" width="76" height="14" rx="5" fill="#c9d3e6"/><path d="M104 182v40M156 182v40" stroke="#c9d3e6" strokeWidth="7"/><circle cx="130" cy="134" r="15" fill="#8fa0bd"/></>:<circle cx={neck[0]} cy={neck[1]-32} r="15" fill="#8fa0bd"/>}
     {!bench&&<path d="M40 232H220" stroke="#c9d3e6" strokeWidth="3"/>}
     <g stroke="#8fa0bd" strokeWidth="8">{bench?<path d={d(l.shoulder,rgt.shoulder)} strokeWidth="26"/>:<><path d={d(l.shoulder,rgt.shoulder,rgt.hip,l.hip,l.shoulder)} fill="#8fa0bd" fillOpacity=".28"/><path d={d(l.hip,l.knee,l.ankle)}/><path d={d(rgt.hip,rgt.knee,rgt.ankle)}/></>}<path d={d(l.shoulder,l.elbow,l.wrist)}/><path d={d(rgt.shoulder,rgt.elbow,rgt.wrist)}/></g>
     <path d={d(end(14),end(246))} stroke="#3b4354" strokeWidth="5"/>{[24,236].map(px=><rect key={px} x={px-5} y={end(px)[1]-26} width="10" height="52" rx="3" fill="#14171f"/>)}
     {mark(has('SHOULDER_TILT'),d(l.shoulder,rgt.shoulder),flat(l.shoulder,rgt.shoulder))}
     {mark(has('PELVIS_TILT'),d(l.hip,rgt.hip),flat(l.hip,rgt.hip))}
-    {has('PELVIS_SHIFT')&&<><path d={`M${feet[0]} 226V${hips[1]-24}`} stroke="#14171f" strokeOpacity=".45" strokeWidth="1.6" strokeDasharray="3 5"/><path d={`M${feet[0]} ${hips[1]+24}H${hips[0]}M${hips[0]-Math.sign(shift)*view*6} ${hips[1]+18}l${Math.sign(shift)*view*6} 6l${-Math.sign(shift)*view*6} 6`} stroke={tone(has('PELVIS_SHIFT'))} strokeWidth="4"/></>}
+    {has('PELVIS_SHIFT')&&<><path d={`M${feet[0]} 226V${hips[1]-24}`} stroke="#14171f" strokeOpacity=".45" strokeWidth="1.6" strokeDasharray="3 5"/><path d={`M${feet[0]} ${hips[1]+24}H${hips[0]}M${hips[0]-Math.sign(shift)*6} ${hips[1]+18}l${Math.sign(shift)*6} 6l${-Math.sign(shift)*6} 6`} stroke={tone(has('PELVIS_SHIFT'))} strokeWidth="4"/></>}
     {mark(has('KNEE_INWARD_DIFF'),d(kneeSide.hip,kneeSide.knee,kneeSide.ankle),d(kneeSide.hip,kneeSide.ankle))}
     {mark(has('WRIST_HEIGHT_DIFF'),d(l.wrist,rgt.wrist),flat(l.wrist,rgt.wrist))}
     {mark(has('ELBOW_ANGLE_DIFF'),d(elbowSide.shoulder,elbowSide.elbow,elbowSide.wrist))}
@@ -133,7 +132,8 @@ function PostureFigure({exercise,issues,className=''}: {exercise:Exercise;issues
   </svg>
 }
 const issueText = (issues:Issue[]) => issues.length?[...new Set(issues.map(describe))].join(', '):'모든 항목이 균형이에요'
-const measureUnit = (m:Measurement) => m.unit==='PERCENT'?`어깨너비의 ${valueText(m)}`:valueText(m)
+const percentBase = (m:Measurement) => m.metric==='WRIST_HEIGHT_DIFF'?'양손 간격':'어깨너비'
+const measureUnit = (m:Measurement) => m.unit==='PERCENT'?`${percentBase(m)}의 ${valueText(m)}`:valueText(m)
 function Avatar({id, photo, size = 'h-12 w-12'}: {id:number; photo?:string; size?:string}) {
   const [failed, setFailed] = useState('')
   const src=photo??coaches[id]?.photoUrl??(isDemo&&id<3?`/form-coach-${id}.webp`:'')
@@ -313,10 +313,10 @@ function BodyMap({part,select}: {part?:PainPart; select:(part:PainPart)=>void}) 
 const allowSkip = isDemo
 type Step = 'exercise'|'video'|'sides'|'pain'
 const wizardSteps:{id:Step;label:string}[] = [{id:'exercise',label:'운동 종목'},{id:'video',label:'운동 영상'},{id:'sides',label:'좌우 확인'},{id:'pain',label:'통증 기록'}]
-// 첫 장면의 양 어깨에 왼쪽·오른쪽을 표시해 실제 몸과 맞는지 물어봐요.
+// 첫 장면의 양 어깨(벤치프레스는 양손)에 왼쪽·오른쪽을 표시해 실제 몸과 맞는지 물어봐요.
 function SideCheck({exercise,pose,mirrored,choose}: {exercise:Exercise;pose?:FirstPose;mirrored?:boolean;choose:(mirrored:boolean)=>void}) {
   const bench=exercise==='BENCH_PRESS'
-  const sample=bench?{left:{x:.64,y:.59},right:{x:.36,y:.59}}:{left:{x:.41,y:.28},right:{x:.59,y:.28}}
+  const sample=bench?{left:{x:.32,y:.25},right:{x:.68,y:.25}}:{left:{x:.41,y:.28},right:{x:.59,y:.28}}
   const spots=pose??sample, flip=mirrored===true
   const tag=(spot:{x:number;y:number},isLeft:boolean)=>{const left=isLeft!==flip;return <span style={{left:`${100*spot.x}%`,top:`${100*spot.y}%`,background:left?sideColor.LEFT:'#c9400f'}} className={`absolute -translate-y-1/2 rounded-full px-3.5 py-1.5 text-[15px] font-extrabold whitespace-nowrap text-white ring-3 ring-white ${spot.x<(spots.left.x+spots.right.x)/2?'-translate-x-full':''}`}>{left?'왼쪽':'오른쪽'}</span>}
   return <div className="grid items-center gap-6 md:grid-cols-[minmax(0,1fr)_260px]"><div className="flex justify-center overflow-hidden rounded-2xl bg-[#dde5f7]"><div className="relative w-full" style={pose?{aspectRatio:pose.aspectRatio,maxWidth:`${360*pose.aspectRatio}px`}:{aspectRatio:1.25,maxWidth:'450px'}}>{pose?<img src={pose.image} alt="영상의 첫 장면" className="h-full w-full"/>:bench?<PostureFigure exercise={exercise} issues={[]} className="h-full w-full p-3"/>:<SquatFigure depth={0}/>}{tag(spots.left,true)}{tag(spots.right,false)}</div></div>
@@ -330,12 +330,12 @@ function Wizard({finish, preview, verify}: {finish:(r:Report)=>void; preview:(r:
   const busy=!!progress, sample=source==='sample', index=wizardSteps.findIndex(s=>s.id===step)
   useEffect(()=>()=>{task.current?.abort();if(url.current)URL.revokeObjectURL(url.current)},[])
   useEffect(()=>{
-    if(step!=='sides'||sample||pose||!clip?.url)return
+    if(step!=='sides'||!exercise||sample||pose||!clip?.url)return
     const controller=new AbortController()
     setError('')
-    readFirstPose(clip.url,controller.signal).then(p=>{if(!controller.signal.aborted)setPose(p)},e=>{if(!controller.signal.aborted)setError(e instanceof PoseError?e.message:'첫 장면을 읽지 못했어요. 다시 시도해 주세요.')})
+    readFirstPose(clip.url,exercise,controller.signal).then(p=>{if(!controller.signal.aborted)setPose(p)},e=>{if(!controller.signal.aborted)setError(e instanceof PoseError?e.message:'첫 장면을 읽지 못했어요. 다시 시도해 주세요.')})
     return ()=>controller.abort()
-  },[step,sample,pose,clip,attempt])
+  },[step,exercise,sample,pose,clip,attempt])
   useEffect(()=>{window.scrollTo(0,0)},[step])
   function changeClip(next?:Clip,from:'file'|'camera'|'sample'='file'){
     if(url.current)URL.revokeObjectURL(url.current)
@@ -362,7 +362,7 @@ function Wizard({finish, preview, verify}: {finish:(r:Report)=>void; preview:(r:
       }
       // 영상을 다 분석한 뒤에야 로그인이 끝난 것을 알게 되지 않도록 먼저 확인해요.
       if(!isDemo){setProgress({label:'로그인 확인 중'});await verify();signal.throwIfAborted()}
-      const read=await readPoses(clip.url!,!!mirrored,p=>{if(!signal.aborted)setProgress(p)},signal)
+      const read=await readPoses(clip.url!,exercise,!!mirrored,p=>{if(!signal.aborted)setProgress(p)},signal)
       const measured=analyzeExercise(exercise,read.frames,{width:read.width,height:read.height,mirrored:!!mirrored})
       if(!measured.ok){setProblems(measured.problems);return}
       setProgress({label:'판정과 피드백을 만드는 중'})
@@ -387,15 +387,14 @@ function Wizard({finish, preview, verify}: {finish:(r:Report)=>void; preview:(r:
   return <><Title title={measurementTitle} desc="운동 영상 한 편으로 몸이 어느 쪽으로 치우치는지 확인해 보세요."/><div className={`${section} mx-auto max-w-4xl p-5 sm:p-8`}>
     <ol aria-label="측정 진행 단계" className="mb-8 grid grid-cols-4 gap-1.5 sm:gap-2">{wizardSteps.map((s,i)=><li key={s.id} aria-current={i===index?'step':undefined} className={`border-t-4 pt-2 text-center text-[13px] font-bold sm:text-sm ${i<=index?'border-brand text-brand-dark':'border-line text-muted'}`}>{s.label}</li>)}</ol>
     <h2 className="mb-2 text-2xl font-extrabold tracking-[-.03em]">{heading}</h2><p className="mb-6 text-[15px] text-muted">{detail}</p>
-    {step==='exercise'&&<div className="grid gap-3 sm:grid-cols-3">{exercises.map(e=><button key={e} type="button" onClick={()=>{if(e!==exercise){changeClip();setExercise(e)}}} aria-pressed={exercise===e} className={`flex items-center gap-4 rounded-2xl border-2 px-5 py-4 text-left sm:flex-col sm:items-start sm:gap-4 sm:py-5 ${exercise===e?'border-brand bg-[#f1f4ff]':'border-line hover:border-[#b9c7ee]'}`}><SportFigure sport={exerciseNames[e]} className="h-14 w-18 shrink-0 text-brand-dark sm:h-20 sm:w-25"/><span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><strong className="text-lg tracking-[-.03em]">{exerciseNames[e]}</strong>{!tested(e)&&<span className="rounded-md bg-[#fff3dc] px-1.5 py-0.5 text-[13px] font-bold text-[#845000]">시험 중</span>}</span><span className="mt-0.5 block text-sm text-muted">{filming[e].from} 촬영</span><span className="block text-sm text-muted">{exercisePlan[e].metrics.map(m=>metricNames[m]).join(', ')}</span></span></button>)}</div>}
-    {step==='exercise'&&exercise&&!tested(exercise)&&<p role="status" className="mt-4 rounded-xl bg-[#fff3dc] p-4 text-[15px] text-[#704600]">{exerciseNames[exercise]}는 아직 실제 영상으로 시험하는 중이에요. 결과는 참고만 해 주세요.</p>}
+    {step==='exercise'&&<div className="grid gap-3 sm:grid-cols-3">{exercises.map(e=><button key={e} type="button" onClick={()=>{if(e!==exercise){changeClip();setExercise(e)}}} aria-pressed={exercise===e} className={`flex items-center gap-4 rounded-2xl border-2 px-5 py-4 text-left sm:flex-col sm:items-start sm:gap-4 sm:py-5 ${exercise===e?'border-brand bg-[#f1f4ff]':'border-line hover:border-[#b9c7ee]'}`}><SportFigure sport={exerciseNames[e]} className="h-14 w-18 shrink-0 text-brand-dark sm:h-20 sm:w-25"/><span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><strong className="text-lg tracking-[-.03em]">{exerciseNames[e]}</strong></span><span className="mt-0.5 block text-sm text-muted">{filming[e].from} 촬영</span><span className="block text-sm text-muted">{exercisePlan[e].metrics.map(m=>metricNames[m]).join(', ')}</span></span></button>)}</div>}
     {step==='video'&&exercise&&guide&&<div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div><div className="flex aspect-[4/3] items-end justify-center overflow-hidden rounded-2xl bg-[#dde5f7]">{exercise==='SQUAT'?<SquatFigure depth={0}/>:<PostureFigure exercise={exercise} issues={[]} className="h-full p-3"/>}</div>
         <ol className="mt-4 space-y-3">{[guide.frame,guide.ready,'1회 이상 끝까지 반복해 주세요','운동하는 사람만 나오게 찍어 주세요'].map((t,i)=><li key={t} className="flex gap-3 text-[15px]"><span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#e3eaff] text-[13px] font-bold text-brand-dark">{i+1}</span>{t}</li>)}</ol></div>
       <div className="space-y-3">{sample?<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#edf2ff] p-4"><span className="flex items-center gap-2 text-sm font-bold text-brand-dark"><Icon name="check"/>{exerciseNames[exercise]} 예시 영상</span><Button kind="secondary" onClick={()=>changeClip()}>변경</Button></div>:camera&&!clip?<><Camera onSave={c=>changeClip(c,'camera')}/><Button kind="ghost" onClick={()=>setCamera(false)}>파일로 올리기</Button></>:<Upload clip={clip} onChange={c=>changeClip(c)} label="운동 영상 올리기"/>}
         {!clip&&!camera&&<><div className="grid"><Button kind="secondary" onClick={()=>setCamera(true)}><Icon name="video" size={17}/>지금 촬영하기</Button></div><div className="border-t border-line pt-4"><p className="text-[15px] font-bold">찍어 둔 영상이 없나요?</p><p className="mt-0.5 mb-3 text-sm text-muted">예시 영상으로 측정 과정을 그대로 체험할 수 있어요.</p><Button kind="secondary" onClick={()=>changeClip({name:'예시 영상'},'sample')}>예시 영상으로 체험하기</Button></div></>}</div>
     </div>}
-    {step==='sides'&&exercise&&(sample||pose?<SideCheck exercise={exercise} pose={pose} mirrored={mirrored} choose={setMirrored}/>:!error&&<div role="status" className="grid min-h-56 place-content-center justify-items-center gap-3 rounded-2xl bg-page text-[15px] text-muted"><span className="h-8 w-8 rounded-full border-4 border-line border-t-brand motion-safe:animate-spin"/>영상 첫 장면에서 어깨 위치를 찾고 있어요</div>)}
+    {step==='sides'&&exercise&&(sample||pose?<SideCheck exercise={exercise} pose={pose} mirrored={mirrored} choose={setMirrored}/>:!error&&<div role="status" className="grid min-h-56 place-content-center justify-items-center gap-3 rounded-2xl bg-page text-[15px] text-muted"><span className="h-8 w-8 rounded-full border-4 border-line border-t-brand motion-safe:animate-spin"/>영상 첫 장면에서 {exercise==='BENCH_PRESS'?'양손':'어깨'} 위치를 찾고 있어요</div>)}
     {step==='pain'&&<fieldset disabled={busy} className="grid gap-6 md:grid-cols-2"><legend className="sr-only">선택 통증 기록</legend><BodyMap part={pain.part} select={part=>setPain({...pain,part:pain.part===part?undefined:part})}/><div className="space-y-4"><div className="flex flex-wrap gap-1.5">{bodyParts.map(p=><Button key={p.id} kind={p.id===pain.part?'primary':'secondary'} pressed={p.id===pain.part} onClick={()=>setPain({...pain,part:pain.part===p.id?undefined:p.id})}>{painParts[p.id]}</Button>)}</div>{pain.part&&<><label className="block text-sm font-bold">통증 정도 {pain.level} / 10<input className="block min-h-11 w-full accent-brand" type="range" min={1} max={10} value={pain.level} onChange={e=>setPain({...pain,level:+e.target.value})}/></label><label className="block text-sm font-bold">언제 아팠나요?<select className={`${field} mt-1`} value={pain.timing} onChange={e=>setPain({...pain,timing:e.target.value as PainTiming})}>{(Object.keys(painTimings) as PainTiming[]).map(v=><option key={v} value={v}>{painTimings[v]}</option>)}</select></label></>}</div></fieldset>}
     {progress&&<div className="mt-6 rounded-2xl bg-navy p-5 text-white"><div className="flex items-center justify-between gap-3"><p role="status" className="text-[17px] font-bold">{progress.label}</p>{progress.percent!==undefined&&<strong className="tabular-nums">{progress.percent}%</strong>}</div><progress aria-label="측정 진행률" max={100} value={progress.percent} className="mt-3 block w-full accent-[#6f90ff]"/><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-[#c8d3e6]">{progress.percent===undefined?'최대 15초쯤 걸려요. 화면을 닫지 말아 주세요.':'영상 길이에 따라 1분 넘게 걸릴 수 있어요.'}</p><button type="button" onClick={()=>{task.current?.abort();task.current=null;setProgress(undefined)}} className="min-h-11 rounded-xl px-4 text-sm font-bold hover:bg-white/10">측정 취소</button></div></div>}
     {problems.length>0&&<div role="alert" className="mt-6 rounded-2xl border-2 border-[#f3c1c6] bg-[#fff6f7] p-5"><p className="text-lg font-extrabold">이 영상으로는 측정할 수 없어요</p><ul className="mt-3 space-y-3">{problems.map(p=><li key={p.reason} className="text-[15px]"><strong className="block text-[#b92531]">{p.reason}</strong>{p.fix}</li>)}</ul><div className="mt-4"><Button onClick={retake}>영상 다시 준비하기</Button></div></div>}
@@ -471,7 +470,7 @@ function MeasurementRow({m,exercise,repCount,open,toggle,scene}: {m:Measurement;
       <span className="min-w-0"><span className="flex flex-wrap items-center gap-x-2.5"><strong className="text-[17px] tracking-[-.02em]">{metricNames[m.metric]}</strong><Status value={levelNames[m.level]}/></span><span className="mt-0.5 block text-[15px] text-muted">{describe(m)}</span></span>
       <span className="order-3 col-span-2 mt-1 sm:order-none sm:col-span-1 sm:mt-0"><Gauge m={m}/></span>
       <strong className="text-right text-xl tracking-[-.03em] tabular-nums">{valueText(m)}</strong></button>
-    {open&&<div id={id} className="grid items-center gap-5 px-5 pb-6 sm:grid-cols-[220px_minmax(0,1fr)] sm:px-6"><PostureFigure exercise={exercise} issues={[m]} className="mx-auto w-full max-w-[220px] rounded-2xl bg-page p-2"/><div><dl className="divide-y divide-line text-[15px]">{[['측정한 순간',phaseName(m.phase,exercise)],['치우친 정도',m.unit==='PERCENT'?`어깨너비의 ${valueText(m)}`:valueText(m)],['나타난 횟수',m.direction?`${repCount}회 중 ${m.affectedReps}회`:'기준을 넘지 않았어요'],['균형 기준',m.unit==='PERCENT'?`어깨너비의 ${thresholds.PERCENT.slight}% 미만`:`${thresholds.DEGREE.slight}° 미만`]].map(([k,v])=><div key={k} className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-2.5"><dt className="text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>{scene&&<div className="mt-3"><Button kind="secondary" onClick={scene}><Icon name="play" size={15}/>{timeLabel(m.timeMs/1000)} 장면 보기</Button></div>}</div></div>}
+    {open&&<div id={id} className="grid items-center gap-5 px-5 pb-6 sm:grid-cols-[220px_minmax(0,1fr)] sm:px-6"><PostureFigure exercise={exercise} issues={[m]} className="mx-auto w-full max-w-[220px] rounded-2xl bg-page p-2"/><div><dl className="divide-y divide-line text-[15px]">{[['측정한 순간',phaseName(m.phase,exercise)],['치우친 정도',measureUnit(m)],['나타난 횟수',m.direction?`${repCount}회 중 ${m.affectedReps}회`:'기준을 넘지 않았어요'],['균형 기준',m.unit==='PERCENT'?`${percentBase(m)}의 ${thresholds.PERCENT.slight}% 미만`:`${thresholds.DEGREE.slight}° 미만`]].map(([k,v])=><div key={k} className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-2.5"><dt className="text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>{scene&&<div className="mt-3"><Button kind="secondary" onClick={scene}><Icon name="play" size={15}/>{timeLabel(m.timeMs/1000)} 장면 보기</Button></div>}</div></div>}
   </li>
 }
 function Result({report, threads, send, call}: {report:Report; threads:Thread[]; send:(coach:number)=>void; call:(coach:number)=>void}) {
@@ -488,7 +487,6 @@ function Result({report, threads, send, call}: {report:Report; threads:Thread[];
   return <><Title title={`${exerciseNames[exercise]} 측정 결과`} desc={`${dateText(report.createdAt)}, ${report.repCount}회 반복${sample?'. 체험용 예시예요':''}`}>{(isDemo||!sample)&&<Button onClick={()=>setSending(true)}><Icon name="send" size={17}/>트레이너에게 보내기</Button>}</Title>
     {sending&&<CoachPicker result={report} threads={threads} close={()=>setSending(false)} choose={id=>{setSending(false);send(id)}} call={id=>{setSending(false);call(id)}}/>}
     {!!report.warnings?.length&&<p className="mb-4 rounded-xl bg-[#fff3dc] p-4 text-[15px] text-[#704600]">{report.warnings.join(' ')}</p>}
-    {!tested(exercise)&&<p className="mb-4 rounded-xl bg-[#fff3dc] p-4 text-[15px] text-[#704600]">{exerciseNames[exercise]} 측정은 아직 시험 중이에요. 결과는 참고만 해 주세요.</p>}
     <section className="mb-5 grid items-center gap-x-8 gap-y-5 rounded-[24px] bg-navy p-6 text-white sm:p-8 md:grid-cols-[minmax(0,1fr)_260px]">
       <div><h2 className="text-[34px] leading-tight font-extrabold tracking-[-.045em] sm:text-[42px]">{verdict}</h2><p className="mt-3 max-w-[560px] text-lg leading-relaxed text-[#dbe4f4]">{feedback.summary}</p>
         <h3 className="mt-7 text-base font-bold">다음에 이렇게 해 보세요</h3><ul className="mt-2.5 space-y-2">{feedback.tips.map(t=><li key={t} className="flex max-w-[560px] gap-2.5 text-base leading-relaxed text-[#dbe4f4]"><Icon name="check" size={18} className="mt-1 shrink-0 text-[#7ee2b8]"/>{t}</li>)}</ul></div>

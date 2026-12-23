@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { analyzeExercise, evaluate, exercisePlan, judge, toRequest } from '../src/imbalance.ts'
+import { analyzeExercise, evaluate, handsToLandmarks, exercisePlan, judge, toRequest } from '../src/imbalance.ts'
 
 const reps = (...values) => values.map((value, i) => ({ timeMs: 1000 * (i + 1), value }))
 test('명세의 스쿼트 요청 예시가 응답 예시와 같다', () => {
@@ -22,16 +22,16 @@ test('판정 경계', () => {
 
 const W = 1000, H = 1000
 // 뒤에서 본 사람(오른쪽이 화면 오른쪽). d는 내려간 정도, 최저점에서 골반이 오른쪽으로 기울고 쏠린다.
-function person(exercise, d, { tilt = 8, shift = 14, roll = 0 } = {}) {
+function person(exercise, d, { tilt = 8, shift = 14, roll = 0, low = 0, lean = 0 } = {}) {
   const p = Array.from({ length: 33 }, () => [500, 500])
   const set = (l, r, half, y, dx = 0, dy = 0) => { p[l] = [500 - half + dx, y - dy]; p[r] = [500 + half + dx, y + dy] }
-  if (exercise === 'BENCH_PRESS') { // 발 쪽에서: 몸의 오른쪽이 화면 왼쪽
-    p[12] = [400, 600]; p[11] = [600, 600]
-    p[16] = [380, 200 + 300 * d + 24 * Math.sin(Math.PI * d)]; p[15] = [620, 200 + 300 * d]
-    p[14] = [380 - 90 * d, 400 + 60 * d]; p[13] = [620 + 90 * d, 400 + 60 * d]
+  if (exercise === 'BENCH_PRESS') { // 머리 쪽에서: 몸의 오른쪽이 화면 오른쪽
+    p[11] = [400, 600]; p[12] = [600, 600]
+    p[15] = [380, 200 + 300 * d]; p[16] = [620, 200 + 300 * d + 24 * Math.sin(Math.PI * d) + low]
+    p[13] = [380 - 90 * d, 400 + 60 * d]; p[14] = [620 + 90 * d, 400 + 60 * d]
   } else {
     const hipY = 500 + 180 * d
-    set(11, 12, 100, hipY - 230); set(23, 24, 50, hipY, 2 * shift * d, 50 * Math.tan(tilt * d * Math.PI / 180)); set(25, 26, 60 + 40 * d, 700); set(27, 28, 60, 900)
+    set(11, 12, 100, hipY - 230, 0, 100 * Math.tan(lean * Math.PI / 180)); set(23, 24, 50, hipY, 2 * shift * d, 50 * Math.tan(tilt * d * Math.PI / 180)); set(25, 26, 60 + 40 * d, 700); set(27, 28, 60, 900)
   }
   const c = Math.cos(roll), s = Math.sin(roll)
   return p.map(([x, y]) => ({ x: (500 + (x - 500) * c - (y - 500) * s) / W, y: (500 + (x - 500) * s + (y - 500) * c) / H, visibility: 1 }))
@@ -63,7 +63,32 @@ test('세 종목 모두 명세의 항목·시점 조합과 순서를 지킨다',
     const order = times[0].flatMap((_, i) => times.map(t => t[i])); assert.equal(order.length, 4 * phases.length)
     assert.ok(order.every((t, i) => !i || t > order[i - 1]), exercise + order)
   }
-  assert.ok(run('BENCH_PRESS', 3).reps[0].ASCENT_MID.values.WRIST_HEIGHT_DIFF > 10)
+  assert.ok(run('BENCH_PRESS', 3).reps[0].ASCENT_MID.values.WRIST_HEIGHT_DIFF > 8)
+})
+test('벤치프레스: 시작부터 기울어진 손목 높이도 방향대로 불균형이다', () => {
+  for (const [low, sign] of [[60, 1], [-60, -1]]) for (const mirror of [false, true]) {
+    const r = run('BENCH_PRESS', 3, { low, mirror }); assert.ok(r.ok, JSON.stringify(r))
+    for (const rep of r.reps) assert.ok(sign * rep.BOTTOM.values.WRIST_HEIGHT_DIFF > 20, JSON.stringify(rep))
+  }
+})
+test('벤치프레스: 손을 화면 왼쪽·오른쪽으로 나누고, 위로 나간 손은 위쪽 끝으로 본다', () => {
+  const l = { x: .3, y: .3 }, r = { x: .7, y: .05 }, at = (f, i) => f && [f[i].x, f[i].y]
+  const [first, swapped, cut, none] = handsToLandmarks([[l, r], [r, l], [l], []])
+  assert.deepEqual([at(first, 15), at(first, 16)], [[.3, .3], [.7, .05]]); assert.deepEqual(swapped, first)
+  assert.deepEqual([at(cut, 15), at(cut, 16)], [[.3, .3], [.7, .01]])
+  assert.equal(none, null)
+  assert.equal(handsToLandmarks([[l]])[0], null)
+  assert.equal(handsToLandmarks([[l, { x: .7, y: .5 }], [l]])[1], null)
+})
+test('벤치프레스: 멈춘 채 시작하지 않아도 반복을 찾는다', () => {
+  const r = analyzeExercise('BENCH_PRESS', video('BENCH_PRESS', 3, { low: 60 }).slice(45), { width: W, height: H, mirrored: false })
+  assert.ok(r.ok, JSON.stringify(r)); assert.equal(r.reps.length, 3)
+})
+test('데드리프트: 시작부터 기운 어깨도 방향대로 불균형이다', () => {
+  for (const lean of [12, -12]) for (const options of [{ lean }, { lean, roll: .12 }, { lean, mirror: true }]) {
+    const r = run('DEADLIFT', 3, options); assert.ok(r.ok, JSON.stringify(r)); assert.equal(r.reps.length, 3)
+    for (const rep of r.reps) for (const phase of ['LIFT_OFF', 'LOCKOUT']) assert.ok(Math.abs(rep[phase].values.SHOULDER_TILT - lean) < 1, JSON.stringify(rep))
+  }
 })
 test('분석할 수 없는 영상은 이유를 돌려준다', () => {
   const reason = r => { assert.equal(r.ok, false); return r.problems[0].reason }

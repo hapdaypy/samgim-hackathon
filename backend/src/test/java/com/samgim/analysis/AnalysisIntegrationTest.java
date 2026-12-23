@@ -388,7 +388,7 @@ class AnalysisIntegrationTest {
 
         member(decemberQuery()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].id", contains((int) latest, (int) earliest)))
-                .andExpect(jsonPath("$.items[0].issues[*].metric", contains("WRIST_HEIGHT_DIFF", "ELBOW_ANGLE_DIFF")))
+                .andExpect(jsonPath("$.items[0].issues[*].metric", contains("WRIST_HEIGHT_DIFF")))
                 .andExpect(jsonPath("$.items[1].issues[*].metric", contains("PELVIS_TILT", "PELVIS_SHIFT")))
                 .andExpect(jsonPath("$.items[1].issues[*].phase", contains("BOTTOM", "BOTTOM")))
                 .andExpect(jsonPath("$.items[1].issues[*].level", contains("SLIGHT", "SLIGHT")))
