@@ -1,5 +1,6 @@
 // 서버와의 WebSocket 연결 하나(docs/api/04-call-request.md의 WebSocket).
 // 끊긴 동안의 이벤트는 다시 오지 않으므로 onReady에서 목록을 새로 불러와야 한다.
+import { baseUrl } from './api'
 
 export type Realtime = {
   start(getToken: () => string | null): void
@@ -43,7 +44,7 @@ function emit(set: Set<Handler> | undefined, data?: unknown) {
 }
 
 function address() {
-  const url = new URL(`${String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, '')}/ws`, window.location.href)
+  const url = new URL(`${baseUrl}/ws`, window.location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.href
 }

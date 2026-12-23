@@ -1,9 +1,8 @@
-// 서버 요청의 한 곳. 서버 주소를 VITE_API_BASE_URL(예: http://localhost:8080/api/v1)로 주면 서버 모드, 없으면 체험 모드다.
+// 서버 요청의 한 곳. 서버 주소는 VITE_API_BASE_URL로 바꿔요. 없으면 개발 중에는 내 컴퓨터의 서버, 배포한 화면은 같은 주소의 /api/v1을 써요.
 import type { CallStatusOfCoach } from '../model'
 import type { Exercise, Level } from '../imbalance'
 
-export const baseUrl: string | undefined = import.meta.env.VITE_API_BASE_URL
-export const isDemo = !baseUrl
+export const baseUrl: string = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8080/api/v1' : '/api/v1')).replace(/\/+$/, '')
 
 export class ApiError extends Error {
   readonly code: string

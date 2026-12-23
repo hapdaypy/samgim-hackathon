@@ -1,4 +1,4 @@
-// 관리자 화면이 쓰는 타입과 동작. 아직 서버 API가 없어서 체험 모드(demo-admin.ts)에만 있어요.
+// 관리자 화면이 쓰는 타입과 동작. 아직 서버에 연결하지 않아서 화면만 있어요.
 
 /** until이 null이면 관리자가 풀 때까지 잠겨요. */
 export type Lock = { reason: string; at: string; until: string | null }

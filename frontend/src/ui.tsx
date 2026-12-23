@@ -1,7 +1,7 @@
 // 여러 화면이 함께 쓰는 조각
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { coaches, isDemo } from './model'
+import { coaches } from './model'
 import { EMAIL } from './links'
 import { ApiError } from './server/api'
 
@@ -50,7 +50,7 @@ export function Status({value}: {value: string}) {
 }
 export function Avatar({id, photo, size = 'h-12 w-12'}: {id:number; photo?:string; size?:string}) {
   const [failed, setFailed] = useState('')
-  const src=photo??coaches[id]?.photoUrl??(isDemo&&id<3?`/form-coach-${id}.webp`:'')
+  const src=photo??coaches[id]?.photoUrl??''
   return <span className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#eaf0ff] text-brand-dark ${size}`}><Icon name="user"/>{src && failed!==src && <img src={src} alt="" onError={() => setFailed(src)} className="absolute inset-0 h-full w-full object-cover"/>}</span>
 }
 export function Empty({text}: {text:string}) { return <div className={`${section} grid min-h-32 place-content-center gap-2 p-6 text-center text-[15px] text-muted`}><Icon name="inbox" className="mx-auto text-brand"/>{text}</div> }

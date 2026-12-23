@@ -198,7 +198,7 @@ export function useChat({ userId, role }: Account): ChatPart {
         uploaded.current.set(file, videoId)
       }
     }
-    const content = { text: text || undefined, videoId, analysisId: result && result.id > 0 ? result.id : undefined }
+    const content = { text: text || undefined, videoId, analysisId: result?.id }
     try {
       if (thread.status !== 'DRAFT') return await act(thread.id, () => deliver(`/feedback-threads/${thread.id}/messages`, content, options.signal))
       const id = await deliver('/feedback-threads', { trainerId: thread.coach, ...content }, options.signal)
@@ -226,8 +226,7 @@ export function useChat({ userId, role }: Account): ChatPart {
     const open = Object.values(latest.current.threads).find(t => t.trainer.id === coach && !isEnded(t))
       ?? items.find(t => t.trainer.id === coach && !isEnded(t) && !latest.current.threads[t.id])
     const draft = latest.current.drafts.find(d => d.coach === coach)
-    // 예시 결과(id가 음수)는 서버로 보내지 않아요.
-    if (result && result.id > 0) {
+    if (result) {
       const text = '좌우 불균형 측정 결과를 확인해 주세요.'
       if (open) {
         const messages = await allPages<MessageDto>(`/feedback-threads/${open.id}/messages`)

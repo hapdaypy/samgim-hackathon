@@ -261,8 +261,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
     callsError: state.error,
 
     async submitCall({ coach, sport, text, result }) {
-      // 예시 결과(음수 id)는 서버에 없어요.
-      const body = { analysisId: result && result.id > 0 ? result.id : null, message: text || null }
+      const body = { analysisId: result?.id ?? null, message: text || null }
       const since = sequence.current
       if (coach !== undefined) {
         const dto = await refreshing(request<CallRequestDto>('/call-requests', json('POST', { mode: 'DIRECT', trainerId: coach, ...body })))
