@@ -30,7 +30,7 @@
 | 홈의 최근 측정 | `GET /analyses` |
 | 불균형 측정 | `POST /analyses` |
 | 측정 결과 | `GET /analyses/{id}` |
-| 트레이너 찾기, 코치 선택 모달 | `GET /trainers`, `GET /trainers/{id}` |
+| 실시간 영상코칭, 코치 선택 모달 | `GET /trainers`, `GET /trainers/{id}` |
 | 피드백 요청하기 | `POST /videos`, `POST /feedback-threads` |
 | 피드백 채팅 | `GET /feedback-threads`, `GET·POST /feedback-threads/{id}/messages` |
 | 피드백 요청 취소 | `POST /feedback-threads/{id}/cancel` |

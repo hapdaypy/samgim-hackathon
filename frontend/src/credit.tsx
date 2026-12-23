@@ -94,9 +94,11 @@ function CreditList({ entries, earning, empty }: { entries: CreditEntry[]; earni
   })}</ul>{entries.length > FIRST && <div className="grid border-t border-line"><Button kind="ghost" onClick={() => setAll(!all)}>{all ? '접기' : `전체 ${count(entries.length)}건 보기`}</Button></div>}</>
 }
 const amount = (n: number, size = 'text-2xl') => <strong className={`flex items-center gap-2 font-extrabold tracking-[-.03em] tabular-nums ${size}`}><Icon name="coin" size={24} className="text-[#b97700]"/>{count(n)}</strong>
-/** 마이페이지의 남은 크레딧과 사용 이력 */
+/** 마이페이지의 남은 크레딧. 누르면 사용 이력이 펼쳐져요. */
 export function CreditHistory({ wallet }: { wallet: Wallet }) {
-  return <section aria-label="크레딧" className={`${section} mb-9 overflow-hidden`}><p className="flex items-center justify-between gap-4 border-b border-line px-5 py-4"><span className="text-[15px] font-semibold">내 크레딧</span>{amount(wallet.balance)}</p><h2 className="px-5 pt-4 pb-1 text-[15px] font-bold text-muted">사용 이력</h2><CreditList entries={wallet.entries} empty="아직 충전하거나 쓴 크레딧이 없어요."/></section>
+  const [shown, setShown] = useState(false)
+  return <section aria-label="크레딧" className={`${section} mb-9 overflow-hidden`}><button type="button" aria-expanded={shown} aria-controls="credit-history" onClick={() => setShown(!shown)} className="flex min-h-14 w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-page"><span className="text-[15px] font-semibold">내 크레딧</span><span className="flex items-center gap-2">{amount(wallet.balance)}<Icon name="down" size={20} className={`text-muted transition-transform motion-reduce:transition-none ${shown ? 'rotate-180' : ''}`}/></span></button>
+    <div id="credit-history" hidden={!shown} className="border-t border-line"><h2 className="px-5 pt-4 pb-1 text-[15px] font-bold text-muted">사용 이력</h2><CreditList entries={wallet.entries} empty="아직 충전하거나 쓴 크레딧이 없어요."/></div></section>
 }
 /** 트레이너가 모은 크레딧 화면 */
 export function EarningsPage({ earnings }: { earnings: Earnings }) {

@@ -1,6 +1,9 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css');
 @import 'tailwindcss';
 
+/* Android 앱에서만 쓰는 모양. main.tsx가 <html>에 app을 붙여요. */
+@custom-variant app (.app &);
+
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
   --color-page: #f4f6fa;
@@ -42,6 +45,12 @@
   }
 }
 
+
+.app { -webkit-tap-highlight-color: transparent; }
+.app, .app body { overscroll-behavior: none; }
+.app :is(button, a, label, nav, header, h1, h2) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.app :is(button:not(:disabled), a) { transition-property: color, background-color, border-color, opacity, scale; transition-duration: .12s; }
+.app :is(button:not(:disabled), a):active { scale: .97; opacity: .75; }
 
 .coach-picker::backdrop { background: rgb(11 23 48 / .55); }
 .coach-picker[open] { animation: picker-in .2s ease-out; }
