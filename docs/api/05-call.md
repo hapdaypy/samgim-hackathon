@@ -62,6 +62,7 @@
 
 - `analysisId`: 요청에 첨부한 측정 결과. 통화 화면 옆에 `GET /analyses/{id}`로 불러와 보여준다. 없으면 `null`이다.
 - `durationSeconds`: `connectedAt`부터 `endedAt`까지다. 끝나기 전에는 0이고, 통화 중 시간 표시는 프론트가 `connectedAt`으로 계산한다.
+- 끝난 통화의 별점·리뷰(`review`)는 [7번](07-review.md)에서 이 응답에 더한다.
 
 ## GET /calls
 

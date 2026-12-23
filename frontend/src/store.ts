@@ -1,6 +1,6 @@
 // 화면이 쓰는 상태와 동작. 체험 모드는 demo-store.ts, 서버 모드는 server/store.ts가 만들어요.
 // 화면은 다음 상태를 계산하지 않고 하려는 일을 불러요. 실패하면 ApiError를 던지고 화면이 message를 보여줘요.
-import type { ActiveCall, AutoMatch, CallRequest, Clip, Coach, Coaching, Matching, Member, Message, Report, Thread, TrainerRequest } from './model'
+import type { ActiveCall, AutoMatch, CallRequest, Clip, Coach, Coaching, Matching, Member, Message, Report, Review, Thread, TrainerRequest } from './model'
 import type { AnalysisSummary } from './imbalance'
 
 /** 서버 모드는 email·password만, 체험 모드는 name·role·coach만 써요. */
@@ -56,6 +56,8 @@ export type ChatStore = {
   endThread(thread: Thread): Promise<void>
   proposeClose(thread: Thread): Promise<void>
   answerClose(thread: Thread, agree: boolean): Promise<void>
+  /** 끝난 대화에 별점과 리뷰를 남기거나 고쳐요. */
+  reviewThread(thread: Thread, review: Review): Promise<void>
   /** 대화를 열 때마다 불러요. 메시지를 불러오고 messagesLoading·messagesError를 채워요. */
   loadThread(id: number): void
   /** 영상 주소가 만료돼 재생에 실패하면 불러요. 메시지를 다시 불러 주소를 한 번 새로 받아요. */
@@ -90,6 +92,8 @@ export type CallStore = {
   leaveMatching(): Promise<void>
   /** 통화를 끝내거나 통화 화면을 떠날 때. 통화가 없으면 아무것도 하지 않아요. */
   endCall(): Promise<void>
+  /** 끝난 통화에 별점과 리뷰를 남기거나 고쳐요. */
+  reviewCall(entry: Coaching, review: Review): Promise<void>
   /** 통화를 연결하거나 이어갈 수 없을 때. 서버에 끝을 알리고, 화면이 이유를 보여줄 수 있게 endCall까지 call을 남겨요. */
   failCall(callId: number, reason?: string): void
   /** 요청함의 수락·거절. 통화가 시작되면 call이 채워져요. */

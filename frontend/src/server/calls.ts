@@ -8,7 +8,7 @@ import type { CallRequest, CallStatusOfCoach, Coaching, TrainerRequest } from '.
 import type { CallStore } from '../store'
 import { errorText } from '../use-action'
 import { useAccountState } from './account'
-import { ApiError, allPages, apiUrl, expireSession, getToken, json, request } from './api'
+import { ApiError, allPages, apiUrl, expireSession, getToken, json, request, saveReview, toReview } from './api'
 import type { CallDto, CallRequestDto, RequestItemDto, RequestKind } from './api'
 import type { Account } from './chat'
 import { realtime } from './realtime'
@@ -45,7 +45,7 @@ const failures: Record<NonNullable<CallDto['endReason']>, string> = {
 }
 const newest = <T extends { requestedAt: string }>(list: T[]) => [...list].sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt))
 const addEnded = (list: CallDto[], call: CallDto) => call.status !== 'ENDED' ? list
-  : [call, ...list.filter(c => c.id !== call.id)].sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!) || b.id - a.id)
+  : [{ ...call, review: call.review ?? list.find(c => c.id === call.id)?.review ?? call.review }, ...list.filter(c => c.id !== call.id)].sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!) || b.id - a.id)
 
 export function useCalls({ userId, role }: Account): CallsPart {
   const [state, setState] = useAccountState<State>(userId, empty)
@@ -61,7 +61,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
 
   const coaching = (call: CallDto): Coaching => ({
     id: call.id, coach: call.trainer.id, member: trainer ? call.member.name : undefined,
-    duration: call.durationSeconds, endedAt: call.endedAt ?? new Date().toISOString(),
+    duration: call.durationSeconds, endedAt: call.endedAt ?? new Date().toISOString(), review: toReview(call.review),
     failed: call.status === 'FAILED' ? reasons.current.get(call.id) ?? failures[call.endReason ?? 'CONNECT_TIMEOUT'] : undefined,
   })
 
@@ -308,6 +308,7 @@ export function useCalls({ userId, role }: Account): CallsPart {
       setState(s => ({ ...s, call: undefined, last: coaching(guess) }))
       if (!wasOver) applyCall(await sendEnd(open.id))
     },
+    async reviewCall({ id }, review) { applyCall(await saveReview<CallDto>(`/calls/${id}`, review)) },
     failCall(id, reason) {
       if (reason) reasons.current.set(id, reason)
       if (held.current.has(id) || closed.current.has(id)) return
